@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>EPG Admin Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#21262d;
+  --border:#30363d;--text:#e6edf3;--muted:#7d8590;
+  --green:#3fb950;--red:#f85149;--yellow:#d29922;--blue:#58a6ff;
+  --purple:#bc8cff;--accent:#1f6feb;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* ── LOGIN ── */
+#login-page{display:flex;align-items:center;justify-content:center;min-height:100vh;
+  background:radial-gradient(ellipse at 50% 0%,#1f6feb22 0%,transparent 70%)}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:48px 40px;width:360px;
+  box-shadow:0 0 60px #1f6feb18}
+.login-card h1{font-size:1.5rem;font-weight:700;margin-bottom:4px}
+.login-card p{color:var(--muted);font-size:.875rem;margin-bottom:32px}
+.login-card label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:6px;margin-top:20px;font-weight:500;letter-spacing:.05em}
+.login-card input{width:100%;background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;padding:10px 14px;color:var(--text);font-size:.9rem;outline:none;transition:border .2s}
+.login-card input:focus{border-color:var(--accent)}
+.login-btn{width:100%;margin-top:28px;padding:12px;background:var(--accent);
+  color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:600;
+  cursor:pointer;transition:background .2s}
+.login-btn:hover{background:#388bfd}
+.login-error{color:var(--red);font-size:.8rem;margin-top:12px;display:none}
+.epg-logo{display:flex;align-items:center;gap:10px;margin-bottom:28px}
+.epg-logo span{font-size:1.8rem}
+
+/* ── MAIN LAYOUT ── */
+#app{display:none;height:100vh;overflow:hidden;flex-direction:row}
+.sidebar{width:220px;background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0}
+.sidebar-logo{padding:24px 20px 16px;border-bottom:1px solid var(--border)}
+.sidebar-logo h2{font-size:1rem;font-weight:700}
+.sidebar-logo p{font-size:.75rem;color:var(--muted)}
+nav{flex:1;padding:12px 0}
+nav a{display:flex;align-items:center;gap:10px;padding:10px 20px;
+  color:var(--muted);text-decoration:none;font-size:.875rem;cursor:pointer;
+  border-radius:6px;margin:2px 8px;transition:all .15s}
+nav a:hover{background:var(--surface2);color:var(--text)}
+nav a.active{background:#1f6feb22;color:var(--blue);font-weight:500}
+nav a .icon{font-size:1rem;width:20px;text-align:center}
+.sidebar-footer{padding:16px 20px;border-top:1px solid var(--border)}
+.sidebar-footer button{width:100%;padding:8px;background:transparent;
+  border:1px solid var(--border);color:var(--muted);border-radius:6px;
+  cursor:pointer;font-size:.8rem;transition:all .2s}
+.sidebar-footer button:hover{border-color:var(--red);color:var(--red)}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{padding:16px 24px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.topbar h1{font-size:1.1rem;font-weight:600}
+.live-badge{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--green)}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.content{flex:1;overflow-y:auto;padding:24px}
+
+/* ── STATS ── */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;
+  position:relative;overflow:hidden}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat-card.total::before{background:var(--blue)}
+.stat-card.blocked::before{background:var(--red)}
+.stat-card.suspicious::before{background:var(--yellow)}
+.stat-card.clean::before{background:var(--green)}
+.stat-label{font-size:.75rem;color:var(--muted);font-weight:500;letter-spacing:.05em;text-transform:uppercase}
+.stat-value{font-size:2rem;font-weight:700;margin-top:6px;line-height:1}
+.stat-icon{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:2rem;opacity:.15}
+
+/* ── CHART + LOG ROW ── */
+.dashboard-row{display:grid;grid-template-columns:1fr 280px;gap:16px;margin-bottom:24px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.chart-card h3{font-size:.875rem;font-weight:600;margin-bottom:16px;color:var(--muted)}
+.chart-wrap{height:200px;display:flex;align-items:center;justify-content:center}
+
+/* ── TABLE ── */
+.table-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.table-header{padding:16px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between}
+.table-header h3{font-size:.875rem;font-weight:600}
+.filter-tabs{display:flex;gap:4px}
+.filter-tabs button{padding:4px 12px;border:none;border-radius:6px;
+  background:transparent;color:var(--muted);font-size:.75rem;cursor:pointer;transition:all .15s}
+.filter-tabs button.active{background:var(--surface2);color:var(--text)}
+table{width:100%;border-collapse:collapse}
+thead th{padding:10px 16px;text-align:left;font-size:.72rem;color:var(--muted);
+  font-weight:500;letter-spacing:.05em;text-transform:uppercase;
+  border-bottom:1px solid var(--border)}
+tbody tr{border-bottom:1px solid #21262d;cursor:pointer;transition:background .1s}
+tbody tr:hover{background:var(--surface2)}
+tbody td{padding:12px 16px;font-size:.8rem}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;
+  border-radius:100px;font-size:.7rem;font-weight:600}
+.badge.clean{background:#3fb95022;color:var(--green)}
+.badge.blocked{background:#f8514922;color:var(--red)}
+.badge.suspicious{background:#d2992222;color:var(--yellow)}
+.badge.spam{background:#e3b34122;color:#e3b341}
+/* date separator */
+.date-sep td{padding:6px 16px;font-size:.7rem;font-weight:600;color:var(--muted);
+  letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border);
+  background:var(--bg);cursor:default;pointer-events:none}
+.date-sep td span{display:inline-block;padding:2px 10px;border-radius:100px;
+  border:1px solid var(--border);}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:#00000088;backdrop-filter:blur(4px);
+  display:none;align-items:center;justify-content:center;z-index:100}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  width:640px;max-width:95vw;max-height:85vh;overflow-y:auto}
+.modal-head{padding:20px 24px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between}
+.modal-head h2{font-size:1rem;font-weight:600}
+.modal-close{background:none;border:none;color:var(--muted);font-size:1.4rem;cursor:pointer}
+.modal-body{padding:24px}
+.detail-row{display:flex;justify-content:space-between;padding:8px 0;
+  border-bottom:1px solid var(--border);font-size:.83rem}
+.detail-row span:first-child{color:var(--muted)}
+.stage-block{margin-top:16px;background:var(--surface2);border-radius:8px;padding:16px}
+.stage-block h4{font-size:.8rem;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em}
+.stage-row{display:flex;justify-content:space-between;font-size:.8rem;padding:4px 0}
+/* ── MODEL ANALYSIS ── */
+.model-section{margin-top:14px}
+.model-section h5{font-size:.75rem;color:var(--blue);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;margin-top:12px}
+.prob-row{display:flex;align-items:center;gap:10px;font-size:.78rem;margin-bottom:6px}
+.prob-label{width:80px;color:var(--muted);flex-shrink:0}
+.prob-bar-wrap{flex:1;background:var(--bg);border-radius:100px;height:7px;overflow:hidden}
+.prob-bar{height:100%;border-radius:100px;transition:width .4s}
+.prob-val{width:44px;text-align:right;font-weight:600;flex-shrink:0}
+.factor-row{display:flex;justify-content:space-between;font-size:.76rem;padding:3px 0;border-bottom:1px solid var(--border)}
+.factor-row:last-child{border-bottom:none}
+.auth-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:100px;font-size:.7rem;font-weight:600;margin-right:4px}
+.auth-chip.pass{background:#3fb95022;color:var(--green)}
+.auth-chip.fail{background:#f8514922;color:var(--red)}
+.auth-chip.unknown{background:#7d859022;color:var(--muted)}
+.att-row{font-size:.76rem;padding:4px 0;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)}
+.att-row:last-child{border-bottom:none}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+
+/* ── SECTION PAGES ── */
+.page{display:none}
+.page.active{display:block}
+.section-title{font-size:1rem;font-weight:600;margin-bottom:16px}
+
+/* ── MAILBOX ── */
+.mailbox-grid{display:grid;grid-template-columns:200px 1fr;gap:16px}
+.user-list{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.user-list h4{font-size:.75rem;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em}
+.user-item{padding:8px 12px;border-radius:6px;cursor:pointer;font-size:.83rem;transition:background .15s}
+.user-item:hover,.user-item.active{background:var(--surface2)}
+
+/* ── SETTINGS PAGE ── */
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:900px){.settings-grid{grid-template-columns:1fr}}
+.settings-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px}
+.settings-card h3{font-size:.85rem;font-weight:600;margin-bottom:4px}
+.settings-card .card-desc{font-size:.75rem;color:var(--muted);margin-bottom:20px}
+.settings-card.full-width{grid-column:1/-1}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:.75rem;font-weight:500;color:var(--muted);margin-bottom:6px;
+  letter-spacing:.04em;text-transform:uppercase}
+.form-group input[type=text],.form-group input[type=password]{width:100%;background:var(--surface2);
+  border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);
+  font-size:.85rem;font-family:'Inter',sans-serif;outline:none;transition:border .2s}
+.form-group input:focus{border-color:var(--accent)}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;
+  border-bottom:1px solid var(--border)}
+.toggle-row:last-child{border-bottom:none}
+.toggle-label{font-size:.85rem}
+.toggle-label small{display:block;color:var(--muted);font-size:.72rem;margin-top:2px}
+.toggle-switch{position:relative;width:44px;height:24px;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;inset:0;background:var(--surface2);border-radius:100px;
+  cursor:pointer;transition:background .2s;border:1px solid var(--border)}
+.toggle-slider::before{content:'';position:absolute;width:18px;height:18px;left:2px;bottom:2px;
+  background:var(--muted);border-radius:50%;transition:transform .2s}
+.toggle-switch input:checked+.toggle-slider{background:var(--accent);border-color:var(--accent)}
+.toggle-switch input:checked+.toggle-slider::before{transform:translateX(20px);background:#fff}
+.btn-save{padding:10px 28px;background:var(--accent);color:#fff;border:none;border-radius:8px;
+  font-size:.85rem;font-weight:600;cursor:pointer;transition:background .2s;margin-top:8px}
+.btn-save:hover{background:#388bfd}
+.btn-save:disabled{opacity:.5;cursor:not-allowed}
+.btn-danger{padding:6px 14px;background:transparent;border:1px solid var(--red);color:var(--red);
+  border-radius:6px;font-size:.75rem;cursor:pointer;transition:all .2s}
+.btn-danger:hover{background:var(--red);color:#fff}
+.btn-add{padding:8px 20px;background:var(--green);color:#fff;border:none;border-radius:8px;
+  font-size:.8rem;font-weight:600;cursor:pointer;transition:background .2s}
+.btn-add:hover{background:#2ea043}
+.user-table{width:100%;border-collapse:collapse;margin-top:16px}
+.user-table th{text-align:left;font-size:.72rem;color:var(--muted);font-weight:500;
+  letter-spacing:.05em;text-transform:uppercase;padding:8px 12px;border-bottom:1px solid var(--border)}
+.user-table td{padding:10px 12px;font-size:.83rem;border-bottom:1px solid var(--border)}
+.user-table .role-badge{display:inline-block;padding:2px 10px;border-radius:100px;
+  font-size:.7rem;font-weight:600}
+.user-table .role-badge.admin{background:#1f6feb22;color:var(--blue)}
+.user-table .role-badge.analyst{background:#bc8cff22;color:var(--purple)}
+.add-user-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px}
+.add-user-form .form-group{margin-bottom:0;flex:1;min-width:140px}
+.toast{position:fixed;bottom:24px;right:24px;background:var(--green);color:#fff;
+  padding:12px 24px;border-radius:8px;font-size:.85rem;font-weight:500;
+  opacity:0;transform:translateY(20px);transition:all .3s;z-index:200;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.error{background:var(--red)}
+
+/* Modal Tabs */
+.modal-tabs{display:flex;gap:16px;border-bottom:1px solid var(--border);margin-bottom:16px;overflow-x:auto}
+.modal-tabs button{background:none;border:none;color:var(--muted);font-size:.85rem;font-weight:600;
+  padding:8px 4px;cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap}
+.modal-tabs button:hover{color:var(--text)}
+.modal-tabs button.active{color:var(--blue);border-bottom-color:var(--blue)}
+.modal-tab-content{display:none}
+.modal-tab-content.active{display:block}
+
+/* ── SCAN LOGS PAGE ── */
+.scan-filters{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:20px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.scan-filters .filter-group{display:flex;flex-direction:column;gap:4px;flex:1;min-width:140px}
+.scan-filters .filter-group label{font-size:.7rem;color:var(--muted);font-weight:500;letter-spacing:.05em;text-transform:uppercase}
+.scan-filters .filter-group input,.scan-filters .filter-group select{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:.8rem;font-family:'Inter',sans-serif;outline:none}
+.scan-filters .filter-group input:focus,.scan-filters .filter-group select:focus{border-color:var(--accent)}
+.scan-filters .filter-actions{display:flex;gap:8px;align-items:flex-end}
+.btn-filter{padding:8px 20px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:.8rem;font-weight:600;cursor:pointer;transition:background .2s}
+.btn-filter:hover{background:#388bfd}
+.btn-reset{padding:8px 16px;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;font-size:.8rem;cursor:pointer;transition:all .2s}
+.btn-reset:hover{border-color:var(--text);color:var(--text)}
+.btn-export{padding:8px 16px;background:transparent;border:1px solid var(--green);color:var(--green);border-radius:8px;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .2s;white-space:nowrap}
+.btn-export:hover{background:var(--green);color:#fff}
+.scan-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px}
+@media(max-width:1100px){.scan-stats{grid-template-columns:repeat(3,1fr)}}
+.scan-stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;align-items:center;gap:12px}
+.scan-stat-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+.scan-stat-icon.total{background:#1f6feb22}
+.scan-stat-icon.clean-icon{background:#3fb95022}
+.scan-stat-icon.spam-icon{background:#d2992222}
+.scan-stat-icon.phish-icon{background:#f8514922}
+.scan-stat-icon.malware-icon{background:#bc8cff22}
+.scan-stat-icon.suspicious-icon{background:#e3b34122}
+.scan-stat-info .scan-stat-value{font-size:1.3rem;font-weight:700;line-height:1}
+.scan-stat-info .scan-stat-label{font-size:.7rem;color:var(--muted);margin-top:2px}
+.scan-table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.scan-table-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.scan-table-head h3{font-size:.85rem;font-weight:600}
+.auto-refresh{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--muted)}
+.auto-refresh-toggle{width:36px;height:20px;background:var(--surface2);border-radius:100px;position:relative;cursor:pointer;border:1px solid var(--border);transition:background .2s}
+.auto-refresh-toggle.on{background:var(--accent);border-color:var(--accent)}
+.auto-refresh-toggle::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:var(--muted);top:2px;left:2px;transition:all .2s}
+.auto-refresh-toggle.on::after{transform:translateX(16px);background:#fff}
+.scan-table{width:100%;border-collapse:collapse}
+.scan-table thead th{padding:10px 16px;text-align:left;font-size:.7rem;color:var(--muted);font-weight:500;letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid var(--border);white-space:nowrap}
+.scan-table thead th.sortable{cursor:pointer}
+.scan-table thead th.sortable:hover{color:var(--text)}
+.scan-table tbody tr{border-bottom:1px solid #21262d;transition:background .1s;cursor:pointer}
+.scan-table tbody tr:hover{background:var(--surface2)}
+.scan-table tbody td{padding:10px 16px;font-size:.78rem;white-space:nowrap}
+.scan-table tbody td.subject-col{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.verdict-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:100px;font-size:.68rem;font-weight:700;letter-spacing:.03em}
+.verdict-pill.spam{background:#d2992233;color:#e3b341}
+.verdict-pill.phishing{background:#f8514933;color:#f85149}
+.verdict-pill.malicious{background:#bc8cff33;color:#bc8cff}
+.verdict-pill.clean{background:#3fb95022;color:#3fb950}
+.verdict-pill.suspicious{background:#e3b34122;color:#e3b341}
+.action-pill{display:inline-flex;padding:3px 10px;border-radius:100px;font-size:.68rem;font-weight:600}
+.action-pill.blocked{background:#f8514922;color:#f85149}
+.action-pill.quarantined{background:#d2992222;color:#d29922}
+.action-pill.delivered{background:#3fb95022;color:#3fb950}
+.action-pill.tagged{background:#e3b34122;color:#e3b341}
+.scan-details-btn{padding:4px 12px;background:transparent;border:1px solid var(--accent);color:var(--accent);border-radius:6px;font-size:.7rem;cursor:pointer;transition:all .15s;white-space:nowrap}
+.scan-details-btn:hover{background:var(--accent);color:#fff}
+.pagination{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-top:1px solid var(--border)}
+.pagination-info{font-size:.78rem;color:var(--muted)}
+.pagination-btns{display:flex;gap:4px}
+.pagination-btns button{min-width:32px;height:32px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:6px;font-size:.75rem;cursor:pointer;transition:all .15s}
+.pagination-btns button:hover{border-color:var(--text);color:var(--text)}
+.pagination-btns button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.pagination-btns button:disabled{opacity:.3;cursor:not-allowed}
+
+/* ── QUARANTINE PAGE ── */
+.quarantine-tabs{display:flex;gap:4px;margin-bottom:20px}
+.quarantine-tabs button{padding:8px 20px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:8px;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .15s}
+.quarantine-tabs button:hover{border-color:var(--text);color:var(--text)}
+.quarantine-tabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.quarantine-actions{display:flex;gap:8px;margin-bottom:16px}
+.quarantine-actions button{padding:6px 16px;border-radius:6px;font-size:.78rem;font-weight:500;cursor:pointer;transition:all .15s}
+.btn-release-sel{background:transparent;border:1px solid var(--green);color:var(--green)}
+.btn-release-sel:hover{background:var(--green);color:#fff}
+.btn-delete-sel{background:transparent;border:1px solid var(--red);color:var(--red)}
+.btn-delete-sel:hover{background:var(--red);color:#fff}
+.q-check{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+
+/* ── SCAN EML ── */
+.eml-upload-zone{border:2px dashed var(--border);border-radius:12px;padding:40px;text-align:center;background:var(--surface2);cursor:pointer;transition:border-color .2s}
+.eml-upload-zone:hover{border-color:var(--blue)}
+.eml-upload-zone.dragover{border-color:var(--green);background:#3fb95011}
+.eml-upload-zone input[type="file"]{display:none}
+.eml-progress{display:none;margin-top:24px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.eml-stages{display:flex;justify-content:space-between;position:relative}
+.eml-stages::before{content:'';position:absolute;top:15px;left:0;right:0;height:2px;background:var(--border);z-index:1}
+.eml-stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;width:80px}
+.eml-stage-icon{width:32px;height:32px;border-radius:50%;background:var(--surface2);border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.9rem;transition:all .3s}
+.eml-stage.active .eml-stage-icon{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 10px #1f6feb66;animation:pulse 1.5s infinite}
+.eml-stage.done .eml-stage-icon{background:var(--green);border-color:var(--green);color:#fff}
+.eml-stage.error .eml-stage-icon{background:var(--red);border-color:var(--red);color:#fff}
+.eml-stage-label{font-size:.7rem;color:var(--muted);font-weight:600;text-align:center;text-transform:uppercase}
+.eml-stage.active .eml-stage-label{color:var(--blue)}
+.eml-stage.done .eml-stage-label{color:var(--text)}
+.header-finding{display:flex;gap:12px;padding:12px;background:var(--surface2);border-left:4px solid var(--border);border-radius:4px;margin-bottom:8px;font-size:.85rem}
+.header-finding.critical{border-left-color:var(--red);background:#f8514911}
+.header-finding.warning{border-left-color:var(--yellow);background:#d2992211}
+.header-finding.pass{border-left-color:var(--green);background:#3fb95011}
+.services-bar{display:flex;gap:12px;margin-bottom:16px}
+.service-badge{display:flex;align-items:center;gap:6px;font-size:.75rem;padding:4px 10px;background:var(--surface2);border-radius:12px;border:1px solid var(--border)}
+.service-dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.service-dot.online{background:var(--green);box-shadow:0 0 6px var(--green)}
+.service-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red)}
+.service-dot.unknown{background:var(--yellow)}
+
+.preview-modal{position:fixed;inset:0;background:#00000088;backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100}
+.preview-modal.open{display:flex}
+.preview-content{background:var(--surface);border:1px solid var(--border);border-radius:16px;width:700px;max-width:95vw;max-height:85vh;overflow-y:auto}
+.preview-head{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.preview-head h2{font-size:1rem;font-weight:600}
+.preview-body{padding:24px}
+.preview-field{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:.83rem}
+.preview-field .field-label{color:var(--muted);min-width:80px;flex-shrink:0;font-weight:500}
+.preview-field .field-value{word-break:break-all}
+.preview-email-body{margin-top:16px;background:var(--surface2);border-radius:8px;padding:16px;font-size:.82rem;line-height:1.6;max-height:300px;overflow-y:auto;white-space:pre-wrap}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+
+<!-- LOGIN PAGE -->
+<div id="login-page">
+  <div class="login-card">
+    <div class="epg-logo">
+      <span>🛡️</span>
+      <div><div style="font-weight:700;font-size:1.1rem">EPG Admin</div>
+        <div style="font-size:.75rem;color:var(--muted)">Email Protection Gateway</div></div>
+    </div>
+    <h1>Sign in</h1>
+    <p>Access the security dashboard</p>
+    <label>USERNAME</label>
+    <input type="text" id="login-user" value="admin" autocomplete="username"/>
+    <label>PASSWORD</label>
+    <input type="password" id="login-pass" value="admin" autocomplete="current-password"
+      onkeydown="if(event.key==='Enter')doLogin()"/>
+    <button class="login-btn" onclick="doLogin()">Sign in →</button>
+    <div class="login-error" id="login-err">Invalid credentials</div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app" style="display:none;flex-direction:row">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <h2>🛡️ EPG Dashboard</h2>
+      <p id="sidebar-user" style="font-size:.75rem;color:var(--muted)">Security Operations</p>
+    </div>
+    <nav>
+      <a class="active" onclick="showPage('overview')" id="nav-overview">
+        <span class="icon">📊</span>Overview</a>
+      <a onclick="showPage('logs','all')" id="nav-logs">
+        <span class="icon">📋</span>All Logs</a>
+      <a onclick="showPage('logs','blocked')" id="nav-blocked">
+        <span class="icon">🚫</span>Blocked</a>
+      <a onclick="showPage('logs','suspicious')" id="nav-suspicious">
+        <span class="icon">⚠️</span>Suspicious</a>
+      <a onclick="showPage('logs','spam')" id="nav-spam">
+        <span class="icon">📁</span>Spam</a>
+      <a onclick="showPage('logs','clean')" id="nav-clean">
+        <span class="icon">✅</span>Clean</a>
+      <div style="height:1px;background:var(--border);margin:12px 8px"></div>
+      <a onclick="showPage('scanlogs')" id="nav-scanlogs">
+        <span class="icon">🔍</span>Scan Logs</a>
+      <a onclick="showPage('quarantine')" id="nav-quarantine">
+        <span class="icon">🔒</span>Quarantine</a>
+      <a onclick="showPage('scaneml')" id="nav-scaneml">
+        <span class="icon">📩</span>Scan .eml</a>
+      <a onclick="showPage('domains')" id="nav-domains">
+        <span class="icon">🌐</span>Domains &amp; DNS</a>
+    </nav>
+    <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:12px;">
+      <a onclick="showPage('settings')" id="nav-settings" style="display:flex;align-items:center;gap:10px;color:var(--muted);text-decoration:none;font-size:.875rem;cursor:pointer;transition:color .15s;" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">
+        <span class="icon" style="font-size:1rem;width:20px;text-align:center;">⚙️</span>Settings
+      </a>
+      <button onclick="doLogout()">⏻ Sign out</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="topbar">
+      <h1 id="page-title">Overview</h1>
+      <div class="live-badge"><div class="live-dot"></div>Live</div>
+    </div>
+    <div class="content">
+
+      <!-- OVERVIEW PAGE -->
+      <div class="page active" id="page-overview">
+        <div class="stats-grid">
+          <div class="stat-card total">
+            <div class="stat-label">Total Scanned</div>
+            <div class="stat-value" id="s-total">–</div>
+            <div class="stat-icon">📧</div>
+          </div>
+          <div class="stat-card blocked">
+            <div class="stat-label">Blocked</div>
+            <div class="stat-value" id="s-blocked">–</div>
+            <div class="stat-icon">🚫</div>
+          </div>
+          <div class="stat-card suspicious">
+            <div class="stat-label">Suspicious</div>
+            <div class="stat-value" id="s-suspicious">–</div>
+            <div class="stat-icon">⚠️</div>
+          </div>
+          <div class="stat-card" style="border-left: 4px solid var(--yellow); padding: 16px; background: var(--surface); border-radius: 12px; position: relative;">
+            <div class="stat-label">Spam</div>
+            <div class="stat-value" id="s-spam">–</div>
+            <div class="stat-icon">📁</div>
+          </div>
+          <div class="stat-card clean">
+            <div class="stat-label">Clean</div>
+            <div class="stat-value" id="s-clean">–</div>
+            <div class="stat-icon">✅</div>
+          </div>
+        </div>
+
+        <div class="dashboard-row">
+          <div class="table-card">
+            <div class="table-header">
+              <h3>Recent Activity</h3>
+            </div>
+            <table>
+              <thead><tr>
+                <th>Time</th><th>From</th><th>To</th><th>Subject</th><th>Verdict</th><th>Stage</th><th>Scan Time</th>
+              </tr></thead>
+              <tbody id="recent-tbody"></tbody>
+            </table>
+          </div>
+          <div class="chart-card">
+            <h3>Threat Breakdown</h3>
+            <div class="chart-wrap">
+              <canvas id="threat-chart" width="240" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LOGS PAGE -->
+      <div class="page" id="page-logs">
+        <div class="table-card">
+          <div class="table-header">
+            <h3 id="logs-title">All Logs</h3>
+            <div class="filter-tabs">
+              <button class="active" onclick="loadLogs('all',this)">All</button>
+              <button onclick="loadLogs('blocked',this)">Blocked</button>
+              <button onclick="loadLogs('suspicious',this)">Suspicious</button>
+              <button onclick="loadLogs('spam',this)">Spam</button>
+              <button onclick="loadLogs('clean',this)">Clean</button>
+            </div>
+          </div>
+          <table>
+            <thead><tr>
+              <th>Time</th><th>From</th><th>To</th><th>Subject</th><th>Verdict</th><th>Action</th><th>Scan Time</th>
+            </tr></thead>
+            <tbody id="logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SCAN LOGS PAGE -->
+      <div class="page" id="page-scanlogs">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+          <div>
+            <h2 style="font-size:1.2rem;font-weight:700">Scan Logs</h2>
+            <p style="font-size:.8rem;color:var(--muted)">View and analyze all scanned emails and their results</p>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center">
+            <div class="auto-refresh">
+              <span>Auto refresh</span>
+              <div class="auto-refresh-toggle on" id="sl-auto-refresh" onclick="toggleSLAutoRefresh(this)"></div>
+            </div>
+            <button class="btn-export" onclick="exportCSV()">↓ Export CSV</button>
+          </div>
+        </div>
+
+        <div class="scan-filters">
+          <div class="filter-group">
+            <label>Date Range</label>
+            <input type="date" id="sl-date-from">
+          </div>
+          <div class="filter-group">
+            <label>To</label>
+            <input type="date" id="sl-date-to">
+          </div>
+          <div class="filter-group">
+            <label>Verdict</label>
+            <select id="sl-verdict">
+              <option value="">All</option>
+              <option value="CLEAN">Clean</option>
+              <option value="SPAM">Spam</option>
+              <option value="PHISHING">Phishing</option>
+              <option value="MALICIOUS">Malicious</option>
+              <option value="SUSPICIOUS">Suspicious</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Action Taken</label>
+            <select id="sl-action">
+              <option value="">All</option>
+              <option value="DELIVERED">Delivered</option>
+              <option value="BLOCKED">Blocked</option>
+              <option value="QUARANTINED">Quarantined</option>
+              <option value="TAGGED">Tagged</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Sender Domain</label>
+            <input type="text" id="sl-domain" placeholder="e.g. example.com">
+          </div>
+          <div class="filter-group">
+            <label>Search</label>
+            <input type="text" id="sl-search" placeholder="Sender, Recipient, Subject...">
+          </div>
+          <div class="filter-actions">
+            <button class="btn-filter" onclick="applyScanLogFilters()">🔍 Filter</button>
+            <button class="btn-reset" onclick="resetScanLogFilters()">↺ Reset</button>
+          </div>
+        </div>
+
+        <div class="scan-stats" id="sl-stats">
+          <div class="scan-stat"><div class="scan-stat-icon total">📧</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-total">–</div><div class="scan-stat-label">Total Scanned</div></div></div>
+          <div class="scan-stat"><div class="scan-stat-icon clean-icon">✅</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-clean">–</div><div class="scan-stat-label">Clean</div></div></div>
+          <div class="scan-stat"><div class="scan-stat-icon spam-icon">📁</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-spam">–</div><div class="scan-stat-label">Spam</div></div></div>
+          <div class="scan-stat"><div class="scan-stat-icon phish-icon">🎣</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-phishing">–</div><div class="scan-stat-label">Phishing</div></div></div>
+          <div class="scan-stat"><div class="scan-stat-icon malware-icon">☠️</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-malware">–</div><div class="scan-stat-label">Malicious</div></div></div>
+          <div class="scan-stat"><div class="scan-stat-icon suspicious-icon">⚠️</div><div class="scan-stat-info"><div class="scan-stat-value" id="sl-s-suspicious">–</div><div class="scan-stat-label">Suspicious</div></div></div>
+        </div>
+
+        <div class="scan-table-wrap">
+          <table class="scan-table">
+            <thead><tr>
+              <th class="sortable" onclick="sortScanLogs('timestamp')">Timestamp ↕</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Subject</th>
+              <th class="sortable" onclick="sortScanLogs('verdict')">Final Verdict ↕</th>
+              <th class="sortable" onclick="sortScanLogs('score')">Score</th>
+              <th>Triggered Layer</th>
+              <th>Action Taken</th>
+              <th>Scan Time (s)</th>
+              <th>Details</th>
+            </tr></thead>
+            <tbody id="sl-tbody"></tbody>
+          </table>
+          <div class="pagination" id="sl-pagination">
+            <div class="pagination-info" id="sl-page-info">Showing 0 results</div>
+            <div class="pagination-btns" id="sl-page-btns"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUARANTINE PAGE -->
+      <div class="page" id="page-quarantine">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+          <div>
+            <h2 style="font-size:1.2rem;font-weight:700">Quarantine</h2>
+            <p style="font-size:.8rem;color:var(--muted)">Manage quarantined emails — release, delete, or preview</p>
+          </div>
+        </div>
+
+        <div class="quarantine-tabs">
+          <button class="active" onclick="loadQuarantine('all',this)">All</button>
+          <button onclick="loadQuarantine('spam',this)">Spam</button>
+          <button onclick="loadQuarantine('phishing',this)">Phishing</button>
+          <button onclick="loadQuarantine('malware',this)">Malware</button>
+          <button onclick="loadQuarantine('suspicious',this)">Suspicious</button>
+        </div>
+
+        <div class="quarantine-actions">
+          <button class="btn-release-sel" onclick="bulkQuarantineAction('release')">✅ Release Selected</button>
+          <button class="btn-delete-sel" onclick="bulkQuarantineAction('delete')">🗑️ Delete Selected</button>
+          <span style="font-size:.75rem;color:var(--muted);display:flex;align-items:center" id="q-sel-count">0 selected</span>
+        </div>
+
+        <div class="scan-table-wrap">
+          <table class="scan-table">
+            <thead><tr>
+              <th style="width:40px"><input type="checkbox" class="q-check" id="q-check-all" onchange="toggleAllQuarantine(this)"></th>
+              <th>Timestamp</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Subject</th>
+              <th>Category</th>
+              <th>Score</th>
+              <th>Action</th>
+              <th style="text-align:right">Actions</th>
+            </tr></thead>
+            <tbody id="q-tbody"></tbody>
+          </table>
+          <div class="pagination" id="q-pagination">
+            <div class="pagination-info" id="q-page-info">Showing 0 results</div>
+            <div class="pagination-btns" id="q-page-btns"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCAN EML PAGE -->
+      <div class="page" id="page-scaneml">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+          <div>
+            <h2 style="font-size:1.2rem;font-weight:700">Scan .eml File</h2>
+            <p style="font-size:.8rem;color:var(--muted)">Upload an original email file for deep header and content analysis</p>
+          </div>
+        </div>
+        
+        <div class="services-bar" id="eml-services-bar">
+          <div class="service-badge"><div class="service-dot unknown" id="dot-malware"></div>Malware Scanner</div>
+          <div class="service-badge"><div class="service-dot unknown" id="dot-dynamic"></div>Dynamic Sandbox</div>
+          <div class="service-badge"><div class="service-dot unknown" id="dot-phishing"></div>PhishGuard</div>
+          <div class="service-badge"><div class="service-dot unknown" id="dot-spam"></div>Spam Filter</div>
+        </div>
+
+        <div class="eml-upload-zone" id="eml-dropzone" onclick="document.getElementById('eml-file').click()" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="event.preventDefault();this.classList.remove('dragover');handleEmlDrop(event)">
+          <div style="font-size:2rem;margin-bottom:12px">📥</div>
+          <h3 style="font-size:1rem;margin-bottom:8px">Click to upload or drag & drop</h3>
+          <p style="font-size:.8rem;color:var(--muted)">Accepts raw .eml files. Preserves original headers for accurate analysis.</p>
+          <input type="file" id="eml-file" accept=".eml,.msg,.txt" onchange="scanEml(this.files[0])">
+        </div>
+        
+        <div class="eml-progress" id="eml-progress">
+          <div style="text-align:center;margin-bottom:24px;font-weight:600" id="eml-status-text">Uploading and Parsing Email...</div>
+          <div class="eml-stages">
+            <div class="eml-stage active" id="stage-parse"><div class="eml-stage-icon">1</div><div class="eml-stage-label">Parse</div></div>
+            <div class="eml-stage" id="stage-malware"><div class="eml-stage-icon">2</div><div class="eml-stage-label">Malware</div></div>
+            <div class="eml-stage" id="stage-dynamic"><div class="eml-stage-icon">3</div><div class="eml-stage-label">Sandbox</div></div>
+            <div class="eml-stage" id="stage-phishing"><div class="eml-stage-icon">4</div><div class="eml-stage-label">Phishing</div></div>
+            <div class="eml-stage" id="stage-spam"><div class="eml-stage-icon">5</div><div class="eml-stage-label">Spam</div></div>
+          </div>
+        </div>
+        
+        <div id="eml-results" style="display:none;margin-top:24px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+            <h3 style="font-size:1.1rem;font-weight:600">Scan Results</h3>
+            <button class="btn-save" onclick="document.getElementById('eml-results').style.display='none';document.getElementById('eml-dropzone').style.display='block';document.getElementById('eml-file').value=''">Scan Another</button>
+          </div>
+          
+          <div class="modal-tabs" style="margin-bottom:16px">
+            <button class="active" onclick="switchEmlTab('overview', this)">Overview</button>
+            <button onclick="switchEmlTab('headers', this)">Header Analysis</button>
+            <button onclick="switchEmlTab('content', this)">Content</button>
+            <button onclick="switchEmlTab('detection', this)">Detection Stages</button>
+            <button onclick="switchEmlTab('raw', this)">Raw JSON</button>
+          </div>
+          
+          <div id="eml-tab-overview" class="modal-tab-content active"></div>
+          <div id="eml-tab-headers" class="modal-tab-content"></div>
+          <div id="eml-tab-content" class="modal-tab-content"></div>
+          <div id="eml-tab-detection" class="modal-tab-content"></div>
+          <div id="eml-tab-raw" class="modal-tab-content"></div>
+        </div>
+      </div>
+
+      <!-- DOMAINS & DNS PAGE -->
+      <div class="page" id="page-domains">
+        <div class="settings-grid">
+          <div class="settings-card full-width">
+            <h3>🌐 Add Protected Domain</h3>
+            <p class="card-desc">Route inbound mail (MX :25) and optional outbound smarthost mail (:587) through the EPG Firewall without hosting any mail server here.</p>
+            <div class="add-user-form" style="flex-wrap:wrap;gap:12px">
+              <div class="form-group" style="min-width:200px;flex:1">
+                <label>Domain</label>
+                <input type="text" id="dom-name" placeholder="company.com">
+              </div>
+              <div class="form-group" style="min-width:220px;flex:1">
+                <label>Destination Mail Server (Host / IP)</label>
+                <input type="text" id="dom-dest-host" placeholder="aspmx.l.google.com or mail.company.com">
+              </div>
+              <div class="form-group" style="width:100px;flex:0">
+                <label>Port</label>
+                <input type="number" id="dom-dest-port" value="25">
+              </div>
+              <div class="form-group" style="width:140px;flex:0">
+                <label>TLS Mode</label>
+                <select id="dom-dest-tls" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:.85rem">
+                  <option value="starttls">STARTTLS</option>
+                  <option value="ssl">SSL/TLS</option>
+                  <option value="none">Plain SMTP</option>
+                </select>
+              </div>
+              <div class="form-group" style="min-width:200px;flex:1">
+                <label>Outbound Allowed IPs (CIDR, optional)</label>
+                <input type="text" id="dom-outbound-ips" placeholder="203.0.113.10, 198.51.100.0/24">
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-top:12px">
+              <label style="display:flex;align-items:center;gap:8px;font-size:.83rem;cursor:pointer"><input type="checkbox" id="dom-inbound" checked> Inbound MX Proxy (:25)</label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:.83rem;cursor:pointer"><input type="checkbox" id="dom-outbound"> Outbound Smarthost Relay (:587)</label>
+              <button class="btn-add" onclick="addDomain()" style="margin-left:auto;height:38px">+ Add Domain</button>
+            </div>
+            <div id="dom-new-secret" style="display:none;margin-top:14px;padding:12px 16px;background:var(--surface2);border:1px solid var(--green);border-radius:8px;font-size:.82rem"></div>
+          </div>
+
+          <div class="settings-card full-width">
+            <h3>📋 Configured Domains</h3>
+            <p class="card-desc">Click DNS to view required MX/TXT/SPF/DMARC records, verify live DNS propagation, test destination SMTP, or rotate outbound SMTP relay keys.</p>
+            <table class="user-table">
+              <thead><tr>
+                <th>Domain</th>
+                <th>Destination Server</th>
+                <th>Inbound / Outbound</th>
+                <th>DNS Status</th>
+                <th style="text-align:right">Actions</th>
+              </tr></thead>
+              <tbody id="domains-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="settings-card full-width" id="dns-details-card" style="display:none">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+              <h3 id="dns-details-title">DNS Records</h3>
+              <button class="modal-close" onclick="document.getElementById('dns-details-card').style.display='none'">✕</button>
+            </div>
+            <p class="card-desc" id="dns-details-desc"></p>
+            <div id="dns-records-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SETTINGS PAGE -->
+      <div class="page" id="page-settings">
+        <div class="settings-grid">
+
+          <!-- Gateway Identity -->
+          <div class="settings-card">
+            <h3>🌐 Gateway Identity</h3>
+            <p class="card-desc">Hostname and public IP used when generating DNS records (MX &amp; SPF) for customer domains</p>
+            <div class="form-group">
+              <label>Gateway MX Hostname</label>
+              <input type="text" id="set-gw-host" placeholder="mx.your-firewall-domain.com">
+            </div>
+            <div class="form-group">
+              <label>Gateway Public IPv4 (Optional — for SPF guidance)</label>
+              <input type="text" id="set-gw-ip" placeholder="e.g. 203.0.113.25">
+            </div>
+            <div class="toggle-row" style="margin-top:14px">
+              <div class="toggle-label">Static Malware Scanner<small>Internal attachment &amp; YARA engine (port 8003)</small></div>
+              <label class="toggle-switch"><input type="checkbox" id="set-malware" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-label">Spam Filter<small>Internal header &amp; body ML — by Ali Ahmed (port 8001)</small></div>
+              <label class="toggle-switch"><input type="checkbox" id="set-spam" checked><span class="toggle-slider"></span></label>
+            </div>
+          </div>
+
+          <!-- External Detection Modules -->
+          <div class="settings-card">
+            <h3>🔌 External Detection Modules</h3>
+            <p class="card-desc">Connect optional standalone services (leave blank if not deployed)</p>
+            <div class="toggle-row">
+              <div class="toggle-label">Phishing Service (PhishGuard)<small>Standalone repo by Hady Hesham</small></div>
+              <label class="toggle-switch"><input type="checkbox" id="set-phishing-enabled"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="form-group" style="margin-top:10px">
+              <label>PhishGuard Base URL</label>
+              <input type="text" id="set-phishguard-url" placeholder="https://your-phishguard-host">
+            </div>
+            <div class="form-group">
+              <label>PhishGuard API Key (Optional)</label>
+              <input type="password" id="set-phishguard-key" placeholder="Optional x-api-key header">
+            </div>
+            <div class="toggle-row" style="margin-top:16px">
+              <div class="toggle-label">Dynamic Sandbox<small>Standalone repo by Hady Hesham</small></div>
+              <label class="toggle-switch"><input type="checkbox" id="set-dynamic"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="form-group" style="margin-top:10px">
+              <label>Dynamic Sandbox Base URL</label>
+              <input type="text" id="set-dynamic-url" placeholder="https://your-sandbox-host">
+            </div>
+            <div class="form-group">
+              <label>Dynamic Sandbox API Key (Optional)</label>
+              <input type="password" id="set-dynamic-key" placeholder="Optional x-api-key header">
+            </div>
+          </div>
+
+          <!-- API Keys -->
+          <div class="settings-card full-width">
+            <h3>🔑 Threat Intelligence API Keys</h3>
+            <p class="card-desc">Optional external enrichment keys (never hardcoded — enter your own keys here)</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+              <div class="form-group">
+                <label>AlienVault OTX API Key</label>
+                <input type="password" id="set-otx" placeholder="Enter your OTX API key">
+              </div>
+              <div class="form-group">
+                <label>MalwareBazaar API Key</label>
+                <input type="password" id="set-malwarebazaar" placeholder="Enter your MalwareBazaar key">
+              </div>
+              <div class="form-group">
+                <label>URLhaus API Key</label>
+                <input type="password" id="set-urlhaus" placeholder="Enter your URLhaus key">
+              </div>
+              <div class="form-group">
+                <label>VirusTotal API Key</label>
+                <input type="password" id="set-vt" placeholder="Enter your VirusTotal API key">
+              </div>
+              <div class="form-group">
+                <label>ANY.RUN API Key (Optional)</label>
+                <input type="password" id="set-anyrun" placeholder="Enter your ANY.RUN API key">
+              </div>
+            </div>
+            <div style="text-align:right;margin-top:14px">
+              <button class="btn-save" onclick="saveSettings()" id="btn-save-settings">Save Settings</button>
+            </div>
+          </div>
+
+          <!-- User Management -->
+          <div class="settings-card full-width">
+            <h3>👥 User Management</h3>
+            <p class="card-desc">Manage dashboard analysts and administrators</p>
+            <div class="add-user-form">
+              <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="new-username" placeholder="e.g. john_soc">
+              </div>
+              <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="new-password" placeholder="Set a password">
+              </div>
+              <div class="form-group" style="min-width:120px;flex:0">
+                <label>Role</label>
+                <select id="new-role" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:.85rem;font-family:'Inter',sans-serif;outline:none;cursor:pointer">
+                  <option value="analyst">Analyst</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <button class="btn-add" onclick="addUser()" style="height:38px">+ Add User</button>
+            </div>
+            <table class="user-table">
+              <thead><tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th style="text-align:right">Actions</th>
+              </tr></thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Email Detail</h2>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- QUARANTINE PREVIEW MODAL -->
+<div class="preview-modal" id="preview-modal">
+  <div class="preview-content">
+    <div class="preview-head">
+      <h2>📧 Email Preview</h2>
+      <button class="modal-close" onclick="closePreview()">✕</button>
+    </div>
+    <div class="preview-body" id="preview-body"></div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let chart = null;
+let sseSource = null;
+let currentFilter = 'all';
+
+// ── AUTH ──────────────────────────────────────────────
+async function doLogin() {
+  const u = document.getElementById('login-user').value;
+  const p = document.getElementById('login-pass').value;
+  const fd = new FormData();
+  fd.append('username', u); fd.append('password', p);
+  const r = await fetch('/login', {method:'POST', body:fd});
+  if (r.ok) {
+    const data = await r.json();
+    localStorage.setItem('epg_user', u);
+    localStorage.setItem('epg_role', data.role || 'analyst');
+    document.getElementById('sidebar-user').textContent = `Logged in as ${u} (${data.role})`;
+    document.getElementById('login-page').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    
+    // RBAC: Hide sensitive tabs for non-admins
+    const navSettings = document.getElementById('nav-settings');
+    if (navSettings) {
+      if (data.role !== 'admin') {
+        navSettings.style.display = 'none';
+      } else {
+        navSettings.style.display = 'flex';
+      }
+    }
+    
+    init();
+  } else {
+    const el = document.getElementById('login-err');
+    el.style.display = 'block';
+    setTimeout(() => el.style.display='none', 3000);
+  }
+}
+
+async function doLogout() {
+  localStorage.removeItem('epg_user');
+  localStorage.removeItem('epg_role');
+  await fetch('/logout');
+  location.reload();
+}
+
+// ── INIT ──────────────────────────────────────────────
+function init() {
+  // Restore username display if returning from cookie-based session
+  const savedUser = localStorage.getItem('epg_user');
+  const savedRole = localStorage.getItem('epg_role');
+  if (savedUser) {
+    document.getElementById('sidebar-user').textContent = `Logged in as ${savedUser} (${savedRole || 'analyst'})`;
+  }
+  
+  // RBAC: Hide sensitive tabs for non-admins on reload
+  const navSettings = document.getElementById('nav-settings');
+  if (navSettings) {
+    if (savedRole !== 'admin') {
+      navSettings.style.display = 'none';
+    } else {
+      navSettings.style.display = 'flex';
+    }
+  }
+
+  loadStats();
+  loadRecentLogs();
+  startSSE();
+  setInterval(loadStats, 15000);
+}
+
+// ── STATS ─────────────────────────────────────────────
+async function loadStats() {
+  const data = await fetchJSON('/api/stats');
+  if (!data) return;
+  document.getElementById('s-total').textContent     = data.total;
+  document.getElementById('s-blocked').textContent   = data.blocked;
+  document.getElementById('s-suspicious').textContent = data.suspicious;
+  document.getElementById('s-spam').textContent = data.spam_tagged || 0;
+  document.getElementById('s-clean').textContent     = data.clean;
+  renderChart(data.threats);
+}
+
+function renderChart(t) {
+  const ctx = document.getElementById('threat-chart');
+  if (!ctx) return;
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Spam','Phishing','Malware'],
+      datasets:[{data:[t.spam,t.phishing,t.malware],
+        backgroundColor:['#d29922','#f85149','#bc8cff'],
+        borderWidth:0, hoverOffset:6}]
+    },
+    options:{plugins:{legend:{position:'bottom',labels:{color:'#7d8590',
+      font:{family:'Inter'},padding:16,boxWidth:12}}},cutout:'65%'}
+  });
+}
+
+// ── LOGS ──────────────────────────────────────────────
+async function loadRecentLogs() {
+  const data = await fetchJSON('/api/logs?limit=15&page=1&filter=all');
+  if (!data) return;
+  const tbody = document.getElementById('recent-tbody');
+  tbody.innerHTML = renderWithDateSeps(data.logs);
+}
+
+async function loadLogs(filter, btn) {
+  currentFilter = filter;
+  
+  // Sync filter tab buttons
+  document.querySelectorAll('.filter-tabs button').forEach(b => {
+    b.classList.remove('active');
+    if (b.getAttribute('onclick').includes(`'${filter}'`)) b.classList.add('active');
+  });
+
+  // Sync sidebar navigation
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  const navId = filter === 'all' ? 'nav-logs' : `nav-${filter}`;
+  const navEl = document.getElementById(navId);
+  if (navEl) navEl.classList.add('active');
+
+  // Sync section title
+  const titles = {all:'All Logs', blocked:'Blocked Logs', suspicious:'Suspicious Logs', spam:'Spam Logs', clean:'Clean Logs'};
+  document.getElementById('logs-title').textContent = titles[filter] || 'Logs';
+
+  const data = await fetchJSON(`/api/logs?limit=100&page=1&filter=${filter}`);
+  if (!data) return;
+  document.getElementById('logs-tbody').innerHTML = renderWithDateSeps(data.logs);
+}
+
+function dateLabel(ts) {
+  const d = new Date(ts);
+  const today    = new Date();
+  const yesterday= new Date(); yesterday.setDate(today.getDate()-1);
+  const sameDay  = (a,b) => a.toDateString() === b.toDateString();
+  if (sameDay(d, today))     return 'Today';
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  return d.toLocaleDateString(undefined, {weekday:'long', month:'short', day:'numeric', year:'numeric'});
+}
+
+function renderWithDateSeps(logs) {
+  let html = '';
+  let lastLabel = null;
+  for (const e of logs) {
+    const lbl = dateLabel(e.timestamp);
+    if (lbl !== lastLabel) {
+      html += `<tr class="date-sep"><td colspan="7"><span>${lbl}</span></td></tr>`;
+      lastLabel = lbl;
+    }
+    html += rowHTML(e);
+  }
+  return html;
+}
+
+function rowHTML(e) {
+  const t   = new Date(e.timestamp).toLocaleTimeString();
+  const isSus = e.action === 'QUARANTINED' || e.action === 'SUSPICIOUS_SPAM';
+  const cls = e.action==='BLOCKED'?'blocked':isSus?'suspicious':e.action==='TAGGED'?'spam':'clean';
+  const lbl = e.action==='BLOCKED'?'🚫 Blocked':isSus?'⚠️ Suspicious':e.action==='TAGGED'?'📁 Spam':'✅ Clean';
+  const stage = e.final_verdict||'CLEAN';
+  const scan  = e.scan_time ? e.scan_time.toFixed(1)+'s' : '–';
+  
+  let subject = '–';
+  if (e.stages && e.stages.malware && e.stages.malware.email && e.stages.malware.email.subject) {
+      subject = e.stages.malware.email.subject;
+  } else if (e.stages && e.stages.spam && e.stages.spam.details && e.stages.spam.details.subject) {
+      subject = e.stages.spam.details.subject;
+  }
+
+  return `<tr onclick="openDetail('${e.email_id}')">
+    <td>${t}</td>
+    <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e.from_email||'–'}</td>
+    <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${Array.isArray(e.to_email)?e.to_email.join(','):e.to_email||'–'}</td>
+    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${subject.replace(/"/g, '&quot;')}">${subject}</td>
+    <td><span class="badge ${cls}">${lbl}</span></td>
+    <td style="color:var(--muted);font-size:.75rem">${stage}</td>
+    <td style="color:var(--muted)">${scan}</td>
+  </tr>`;
+}
+
+// ── SSE ───────────────────────────────────────────────
+function startSSE() {
+  if (sseSource) sseSource.close();
+  sseSource = new EventSource('/api/stream');
+  sseSource.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.type === 'connected' || d.type === 'ping') return;
+    // prepend to recent table
+    const tbody = document.getElementById('recent-tbody');
+    const tr = document.createElement('tr');
+    tr.innerHTML = rowHTML(d).replace('<tr','<tr style="animation:fadeIn .3s"');
+    tbody.prepend(tr);
+    if (tbody.children.length > 15) tbody.removeChild(tbody.lastChild);
+    loadStats();
+  };
+}
+
+// ── MODAL ─────────────────────────────────────────────
+async function openDetail(id) {
+  const e = await fetchJSON(`/api/logs/${id}`);
+  if (!e) return;
+  const cls = e.action==='BLOCKED'?'blocked':(e.action==='QUARANTINED'||e.action==='TAGGED'||e.action==='SUSPICIOUS_SPAM')?'suspicious':'clean';
+  
+  // Clone `e` and remove the massive raw_report so it doesn't clutter the bottom JSON view
+  const eClean = JSON.parse(JSON.stringify(e));
+  if (eClean.stages && eClean.stages.dynamic) {
+      delete eClean.stages.dynamic.raw_report;
+  }
+
+  let stagesHTML = '';
+  for (const [name, s] of Object.entries(e.stages||{})) {
+    const verdict = s.verdict || s.overall_verdict || '–';
+    const score   = s.score != null ? (s.score*100).toFixed(1)+'%' : '–';
+    stagesHTML += `<div class="stage-block">
+      <h4>${name}</h4>
+      <div class="stage-row"><span>Verdict</span><span class="badge ${verdict==='CLEAN'?'clean':'blocked'}">${verdict}</span></div>
+      ${s.score!=null?`<div class="stage-row"><span>Confidence</span><span>${score}</span></div>`:''}
+      ${s.note?`<div class="stage-row"><span>Note</span><span style="color:var(--muted);font-size:.76rem">${s.note}</span></div>`:''}
+    </div>`;
+  }
+  document.getElementById('modal-body').innerHTML = `
+    <div class="detail-row"><span>Email ID</span><span style="font-family:monospace;font-size:.76rem">${e.email_id}</span></div>
+    <div class="detail-row"><span>Time</span><span>${new Date(e.timestamp).toLocaleString()}</span></div>
+    <div class="detail-row"><span>From</span><span>${e.from_email||'–'}</span></div>
+    <div class="detail-row"><span>To</span><span>${Array.isArray(e.to_email)?e.to_email.join(', '):e.to_email||'–'}</span></div>
+    <div class="detail-row"><span>Final Verdict</span><span class="badge ${cls}">${e.final_verdict}</span></div>
+    <div class="detail-row"><span>Action</span><span>${e.action}</span></div>
+    ${e.block_reason?`<div class="detail-row"><span>Reason</span><span style="color:var(--red)">${e.block_reason}</span></div>`:''}
+    <div class="detail-row"><span>Scan Time</span><span>${e.scan_time?e.scan_time.toFixed(2)+'s':'–'}</span></div>
+    <div style="margin-top:10px; display:flex; gap:10px; align-items:center;">
+      <a href="/api/download/${e.email_id}" target="_blank" style="display:inline-block;padding:6px 12px;background:var(--surface2);color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:6px;font-size:0.8rem;font-weight:500;">
+        📥 Download Original Email (.eml)
+      </a>
+      ${e.action === 'QUARANTINED' ? `
+        <button onclick="doAction('${e.email_id}', 'release')" id="btn-rel-${e.email_id}" style="padding:6px 12px;background:var(--green);color:#fff;border:none;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;">
+          ✅ Release to Inbox
+        </button>
+        <button onclick="doAction('${e.email_id}', 'block')" id="btn-blk-${e.email_id}" style="padding:6px 12px;background:var(--red);color:#fff;border:none;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;">
+          🚫 Block Permanently
+        </button>
+      ` : ''}
+    </div>
+    
+    <!-- TABS NAVIGATION -->
+    <div class="modal-tabs" style="margin-top:20px;">
+      <button class="active" onclick="switchModalTab('overview', this)">Overview</button>
+      ${eClean.stages?.malware ? `<button onclick="switchModalTab('malware', this)">Malware Logs</button>` : ''}
+      ${eClean.stages?.phishing ? `<button onclick="switchModalTab('phishing', this)">Phishing Logs</button>` : ''}
+      ${eClean.stages?.spam ? `<button onclick="switchModalTab('spam', this)">Spam Logs</button>` : ''}
+      ${eClean.stages?.dynamic ? `<button onclick="switchModalTab('dynamic', this)">Dynamic JSON</button>` : ''}
+      <button onclick="switchModalTab('raw', this)">Full JSON</button>
+    </div>
+
+    <!-- TAB CONTENTS -->
+    <div id="tab-overview" class="modal-tab-content active">
+      <div style="font-size:.8rem;color:var(--muted);font-weight:600;letter-spacing:.05em;text-transform:uppercase">Stage Results</div>
+      ${stagesHTML}
+      <div style="margin-top:20px;">
+        <details style="background:var(--surface2);border-radius:8px;padding:10px;cursor:pointer;margin-bottom:10px;">
+          <summary style="font-size:.8rem;font-weight:600;color:var(--blue);outline:none;">🔬 Model Analysis (Human-Readable)</summary>
+          <div style="margin-top:12px;">${buildModelAnalysis(e.stages||{})}</div>
+        </details>
+      </div>
+    </div>
+    
+    <div id="tab-malware" class="modal-tab-content">
+      <pre style="margin-top:10px;font-size:.7rem;color:#00ff00;overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:#1e1e1e;padding:10px;border-radius:8px;">${eClean.stages?.malware?.logs || 'No logs captured.'}</pre>
+    </div>
+    <div id="tab-phishing" class="modal-tab-content">
+      <pre style="margin-top:10px;font-size:.7rem;color:#00ff00;overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:#1e1e1e;padding:10px;border-radius:8px;">${eClean.stages?.phishing?.logs || (eClean.stages?.phishing?.details ? JSON.stringify(eClean.stages.phishing.details, null, 2) : 'No logs captured.')}</pre>
+    </div>
+    <div id="tab-spam" class="modal-tab-content">
+      <pre style="margin-top:10px;font-size:.7rem;color:#00ff00;overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:#1e1e1e;padding:10px;border-radius:8px;">${eClean.stages?.spam?.logs || 'No logs captured.'}</pre>
+    </div>
+    <div id="tab-dynamic" class="modal-tab-content">
+      <pre style="margin-top:10px;font-size:.7rem;color:var(--text);overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:var(--surface2);padding:10px;border-radius:8px;">${JSON.stringify(eClean.stages?.dynamic || {}, null, 2)}</pre>
+    </div>
+    <div id="tab-raw" class="modal-tab-content">
+      <pre style="margin-top:10px;font-size:.7rem;color:var(--text);overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:var(--surface2);padding:10px;border-radius:8px;">${JSON.stringify(eClean, null, 2)}</pre>
+    </div>
+  `;
+  document.getElementById('modal').classList.add('open');
+}
+
+function switchModalTab(tabId, btn) {
+  // Update buttons
+  const tabs = btn.parentElement.querySelectorAll('button');
+  tabs.forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  
+  // Update content
+  const contents = document.querySelectorAll('.modal-tab-content');
+  contents.forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + tabId).classList.add('active');
+}
+
+function bar(pct, color) {
+  return `<div class="prob-bar-wrap"><div class="prob-bar" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>`;
+}
+
+function buildModelAnalysis(stages) {
+  let html = '';
+
+  // ── MALWARE ──
+  if (stages.malware) {
+    const m = stages.malware;
+    html += `<div class="model-section"><h5>🛡️ Malware Scanner</h5>`;
+    const mv = m.overall_verdict||'–';
+    html += `<div class="stage-row"><span>Overall Verdict</span><span class="badge ${mv==='CLEAN'?'clean':'blocked'}">${mv}</span></div>`;
+    html += `<div class="stage-row"><span>Risk Score</span><span>${m.overall_score??'–'}</span></div>`;
+    if (m.attachments && m.attachments.length) {
+      html += `<h5 style="margin-top:10px;">📎 Attachments (${m.attachments.length})</h5>`;
+      m.attachments.forEach(a => {
+        const av = a.verdict||'–';
+        html += `<div class="att-row"><span>${a.filename||'unknown'}</span><span class="badge ${av==='CLEAN'?'clean':'blocked'}">${av} (score: ${a.risk_score??0})</span></div>`;
+      });
+    }
+    if (m.urls && m.urls.length) {
+      html += `<h5 style="margin-top:10px;">🔗 URLs Scanned (${m.urls.length})</h5>`;
+      m.urls.forEach(u => {
+        html += `<div class="att-row" style="font-size:.7rem;word-break:break-all;"><span style="color:var(--muted)">${u}</span></div>`;
+      });
+    }
+    html += `</div>`;
+  }
+
+  // ── DYNAMIC ANALYSIS ──
+  if (stages.dynamic) {
+    const d = stages.dynamic;
+    html += `<div class="model-section"><h5>⚙️ Dynamic Sandbox</h5>`;
+    const dv = d.verdict||'–';
+    let dcls = dv==='CLEAN'?'clean':(dv==='SKIPPED'?'suspicious':'blocked');
+    html += `<div class="stage-row"><span>Verdict</span><span class="badge ${dcls}">${dv}</span></div>`;
+    if (d.note) html += `<div class="stage-row" style="margin-top:6px;"><span style="color:var(--muted);font-size:.74rem">${d.note}</span></div>`;
+    
+    if (d.raw_report) {
+      // 1. Download Button
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(d.raw_report, null, 2));
+      html += `<div style="margin-top:10px;">
+        <a href="${dataStr}" download="sandbox_report.json" style="display:inline-block;padding:6px 12px;background:var(--blue);color:white;text-decoration:none;border-radius:4px;font-size:0.75rem;font-weight:bold;">📥 Download Full JSON Report</a>
+      </div>`;
+
+      // 2. Friendly API Sandbox Details
+      // Deep-search the ENTIRE raw_report structure for "ai_verdict"
+      function findKey(obj, key) {
+          if (!obj || typeof obj !== 'object') return null;
+          if (obj[key] !== undefined) return obj[key];
+          for (let k in obj) {
+              const found = findKey(obj[k], key);
+              if (found !== null) return found;
+          }
+          return null;
+      }
+
+      const aiVerdictData = findKey(d.raw_report, 'ai_verdict');
+      
+      function buildJsonTree(obj) {
+          if (typeof obj !== 'object' || obj === null) {
+              let val = obj === null ? 'null' : obj.toString();
+              let color = typeof obj === 'boolean' ? 'var(--blue)' : typeof obj === 'number' ? 'var(--yellow)' : 'var(--text)';
+              return `<span style="color:${color}">${val}</span>`;
+          }
+          let out = `<div style="margin-left:12px; border-left:1px solid #333; padding-left:8px;">`;
+          for (let k in obj) {
+              out += `<div style="margin-top:4px;"><strong style="color:var(--muted)">${k}:</strong> ${buildJsonTree(obj[k])}</div>`;
+          }
+          out += `</div>`;
+          return out;
+      }
+
+      const treeContent = aiVerdictData 
+          ? buildJsonTree({"ai_verdict": aiVerdictData})
+          : `<span style="color:var(--muted);font-style:italic;">ai_verdict not found in sandbox report</span>`;
+
+      html += `<details style="margin-top:10px;background:var(--surface);padding:8px;border-radius:4px;" open>
+        <summary style="font-size:0.75rem;cursor:pointer;color:var(--muted);outline:none;font-weight:bold;">📊 AI Verdict Details</summary>
+        <div style="margin-top:8px;font-size:0.75rem;color:var(--text);max-height:400px;overflow-y:auto;font-family:monospace;word-break:break-word;">
+            ${treeContent}
+        </div>
+      </details>`;
+    }
+    
+    html += `</div>`;
+  }
+
+  // ── PHISHGUARD ──
+  if (stages.phishing) {
+    const p = stages.phishing;
+    html += `<div class="model-section"><h5>🎣 PhishGuard Phishing Detection</h5>`;
+    const pv = p.verdict||'–';
+    const pcls = pv==='CLEAN'?'clean':(pv==='PHISHING'?'blocked':'suspicious');
+    html += `<div class="stage-row"><span>Verdict</span><span class="badge ${pcls}">${pv}</span></div>`;
+    if (p.score !== undefined) html += `<div class="stage-row"><span>Score</span><span>${p.score}/100</span></div>`;
+    if (p.confidence !== undefined) html += `<div class="stage-row"><span>Confidence</span><span>${(p.confidence * 100).toFixed(1)}%</span></div>`;
+    if (p.action) html += `<div class="stage-row"><span>Action</span><span>${p.action}</span></div>`;
+
+    // 4-Engine Scores
+    const det = p.details || {};
+    const es = det.engine_scores;
+    if (es) {
+      html += `<h5 style="margin-top:12px;">⚙️ Engine Scores</h5>`;
+      for (const [eng, sc] of Object.entries(es)) {
+        const parts = sc.split('/');
+        const val = parseFloat(parts[0]) || 0;
+        const max = parseFloat(parts[1]) || 25;
+        const pct = (val / max) * 100;
+        const col = pct > 60 ? 'var(--red)' : pct > 30 ? 'var(--yellow)' : 'var(--green)';
+        html += `<div class="prob-row"><span class="prob-label">${eng.charAt(0).toUpperCase()+eng.slice(1)}</span>${bar(pct, col)}<span class="prob-val" style="color:${col}">${sc}</span></div>`;
+      }
+    }
+
+    // Engine 1 - Header Details
+    const e1 = det.engine_1_header;
+    if (e1) {
+      html += `<details style="margin-top:10px;background:var(--surface);padding:8px;border-radius:4px;">
+        <summary style="font-size:.75rem;cursor:pointer;color:var(--muted);font-weight:bold;">🔍 Header Analysis (${e1.score}/25)</summary>
+        <div style="margin-top:6px;font-size:.75rem;">`;
+      const flags1 = [
+        ['Display Name Spoofing', e1.display_name_spoofing_detected],
+        ['Reply-To Mismatch', e1.reply_to_mismatch_detected],
+        ['X-Mailer Anomaly', e1.xmailer_anomaly_detected],
+        ['New Domain', e1.new_domain_flag],
+        ['Typosquatting', e1.typosquatting_detected],
+        ['Auth Failure', e1.auth_failure_detected]
+      ];
+      flags1.forEach(([name, val]) => {
+        const icon = val ? '🔴' : '🟢';
+        html += `<div style="margin:2px 0">${icon} ${name}: ${val ? 'Yes' : 'No'}</div>`;
+      });
+      if (e1.note) html += `<div style="margin-top:4px;color:var(--muted);font-style:italic">${e1.note}</div>`;
+      html += `</div></details>`;
+    }
+
+    // Engine 2 - Structure Details
+    const e2 = det.engine_2_structure;
+    if (e2) {
+      html += `<details style="margin-top:6px;background:var(--surface);padding:8px;border-radius:4px;">
+        <summary style="font-size:.75rem;cursor:pointer;color:var(--muted);font-weight:bold;">📐 Structure Analysis (${e2.score}/20)</summary>
+        <div style="margin-top:6px;font-size:.75rem;">`;
+      const flags2 = [
+        ['Hidden Text', e2.hidden_text_detected],
+        ['Zero-Width Chars', e2.zero_width_chars_detected],
+        ['Image-Only Email', e2.image_only_email],
+        ['Brand Impersonation', e2.brand_impersonation_detected],
+        ['Credential Form', e2.credential_form_detected],
+        ['Macro Detected', e2.macro_detected]
+      ];
+      flags2.forEach(([name, val]) => {
+        const icon = val ? '🔴' : '🟢';
+        html += `<div style="margin:2px 0">${icon} ${name}: ${val ? 'Yes' : 'No'}</div>`;
+      });
+      html += `</div></details>`;
+    }
+
+    // Engine 3 - NLP Details
+    const e3 = det.engine_3_nlp;
+    if (e3) {
+      html += `<details style="margin-top:6px;background:var(--surface);padding:8px;border-radius:4px;">
+        <summary style="font-size:.75rem;cursor:pointer;color:var(--muted);font-weight:bold;">🧠 NLP Analysis (${e3.score}/30)</summary>
+        <div style="margin-top:6px;font-size:.75rem;">`;
+      html += `<div>Phishing Probability: ${((e3.phishing_probability||0)*100).toFixed(1)}%</div>`;
+      html += `<div>Predicted Intent: ${e3.predicted_intent || '–'}</div>`;
+      html += `<div>Urgency Score: ${e3.urgency_score || 0}</div>`;
+      html += `<div>Credential Harvesting: ${e3.credential_harvesting_score || 0}</div>`;
+      html += `<div>Financial Fraud: ${e3.financial_fraud_score || 0}</div>`;
+      if (e3.trigger_phrases && e3.trigger_phrases.length) {
+        html += `<div style="margin-top:4px">Trigger Phrases: ${e3.trigger_phrases.join(', ')}</div>`;
+      }
+      html += `</div></details>`;
+    }
+
+    // Engine 4 - Links Details
+    const e4 = det.engine_4_links;
+    if (e4) {
+      html += `<details style="margin-top:6px;background:var(--surface);padding:8px;border-radius:4px;">
+        <summary style="font-size:.75rem;cursor:pointer;color:var(--muted);font-weight:bold;">🔗 Link Analysis (${e4.score}/25)</summary>
+        <div style="margin-top:6px;font-size:.75rem;">`;
+      html += `<div>Total Links Found: ${e4.total_links_found || 0}</div>`;
+      const flags4 = [
+        ['Href Mismatch', e4.href_mismatch_detected],
+        ['URL Obfuscation', e4.url_obfuscation_detected],
+        ['Homograph Attack', e4.homograph_attack_detected],
+        ['Image-Wrapped Link', e4.image_wrapped_link_detected]
+      ];
+      flags4.forEach(([name, val]) => {
+        const icon = val ? '🔴' : '🟢';
+        html += `<div style="margin:2px 0">${icon} ${name}: ${val ? 'Yes' : 'No'}</div>`;
+      });
+      if (e4.suspicious_tlds && e4.suspicious_tlds.length) {
+        html += `<div style="margin-top:4px">Suspicious TLDs: ${e4.suspicious_tlds.join(', ')}</div>`;
+      }
+      html += `</div></details>`;
+    }
+
+    // Flags summary
+    if (det.total_flags_triggered !== undefined) {
+      html += `<div class="stage-row" style="margin-top:10px"><span>Flags Triggered</span><span>${det.total_flags_triggered}/12</span></div>`;
+    }
+    if (det.analysis_time_ms !== undefined) {
+      html += `<div class="stage-row"><span>Analysis Time</span><span>${det.analysis_time_ms.toFixed(0)}ms</span></div>`;
+    }
+
+    if (p.note) html += `<div class="stage-row" style="margin-top:6px;"><span style="color:var(--muted);font-size:.74rem">${p.note}</span></div>`;
+    html += `</div>`;
+  }
+
+  // ── SPAM ──
+  if (stages.spam && stages.spam.details) {
+    const s = stages.spam;
+    const d = s.details;
+    html += `<div class="model-section"><h5>📨 Spam Filter</h5>`;
+    const sv = s.verdict||'–';
+    html += `<div class="stage-row"><span>Verdict</span><span class="badge ${sv==='CLEAN'||sv==='HAM'?'clean':'blocked'}">${sv}</span></div>`;
+    html += `<div class="stage-row"><span>Combined Score</span><span>${d.raw_score??'–'}</span></div>`;
+    const hp = (d.header_spam_probability||0)*100;
+    const bp = (d.body_spam_probability||0)*100;
+    html += `
+      <div style="margin-top:10px;">
+        <div class="prob-row"><span class="prob-label">Header ML</span>${bar(hp, hp>60?'var(--red)':'var(--green)')}<span class="prob-val" style="color:${hp>60?'var(--red)':'var(--green)'}">${hp.toFixed(1)}%</span></div>
+        <div class="prob-row"><span class="prob-label">Body ML</span>${bar(bp, bp>60?'var(--red)':'var(--green)')}<span class="prob-val" style="color:${bp>60?'var(--red)':'var(--green)'}">${bp.toFixed(1)}%</span></div>
+      </div>`;
+    if (d.authentication) {
+      const a = d.authentication;
+      html += `<h5 style="margin-top:10px;">🔐 Authentication</h5><div style="margin-top:4px;">`;
+      ['spf','dkim','dmarc'].forEach(k => {
+        const v = a[k]||'unknown';
+        html += `<span class="auth-chip ${v}">${k.toUpperCase()}: ${v}</span>`;
+      });
+      html += `</div>`;
+    }
+    if (d.score_breakdown && d.score_breakdown.length) {
+      html += `<h5 style="margin-top:10px;">📊 Score Breakdown</h5>`;
+      d.score_breakdown.forEach(f => {
+        const pts = f.points > 0 ? `+${f.points}` : `${f.points}`;
+        const col = f.points > 0 ? 'var(--red)' : 'var(--green)';
+        html += `<div class="factor-row"><span>${f.factor}</span><span style="color:${col};font-weight:600">${pts}</span></div>`;
+      });
+    }
+    html += `</div>`;
+  }
+
+  return html || '<div style="color:var(--muted);font-size:.8rem;">No model data available.</div>';
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// ── PAGE NAV ──────────────────────────────────────────
+function showPage(name, filter) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(`page-${name}`).classList.add('active');
+  
+  // Clear all nav active states
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  const settingsNav = document.getElementById('nav-settings');
+  if (settingsNav) settingsNav.style.color = 'var(--muted)';
+
+  if (name === 'settings') {
+    document.getElementById('page-title').textContent = 'Settings';
+    if (settingsNav) settingsNav.style.color = 'var(--blue)';
+    loadSettings();
+    loadUsers();
+  } else if (name === 'logs') {
+    document.getElementById('page-title').textContent = 'Email Logs';
+    loadLogs(filter || 'all');
+  } else if (name === 'scanlogs') {
+    document.getElementById('page-title').textContent = 'Scan Logs';
+    const navEl = document.getElementById('nav-scanlogs');
+    if (navEl) navEl.classList.add('active');
+    loadScanLogs(1);
+  } else if (name === 'quarantine') {
+    document.getElementById('page-title').textContent = 'Quarantine';
+    const navEl = document.getElementById('nav-quarantine');
+    if (navEl) navEl.classList.add('active');
+    loadQuarantine('all');
+  } else if (name === 'scaneml') {
+    document.getElementById('page-title').textContent = 'Scan .eml File';
+    const navEl = document.getElementById('nav-scaneml');
+    if (navEl) navEl.classList.add('active');
+    checkEmlServices();
+  } else if (name === 'domains') {
+    document.getElementById('page-title').textContent = 'Domains & DNS Routing';
+    const navEl = document.getElementById('nav-domains');
+    if (navEl) navEl.classList.add('active');
+    loadDomains();
+  } else {
+    const navEl = document.getElementById(`nav-${name}`);
+    if (navEl) navEl.classList.add('active');
+    document.getElementById('page-title').textContent = 'Overview';
+  }
+}
+
+
+// ── UTIL ──────────────────────────────────────────────
+async function fetchJSON(url) {
+  try {
+    const r = await fetch(url);
+    if (r.status === 401) { location.reload(); return null; }
+    return r.ok ? r.json() : null;
+  } catch { return null; }
+}
+async function doAction(email_id, type) {
+  const btnRel = document.getElementById('btn-rel-' + email_id);
+  const btnBlk = document.getElementById('btn-blk-' + email_id);
+  
+  if (btnRel) btnRel.disabled = true;
+  if (btnBlk) btnBlk.disabled = true;
+  
+  try {
+    const res = await fetch('/api/action/' + type + '/' + email_id, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data.status === 'ok') {
+      alert(data.message);
+      closeModal();
+    } else {
+      alert("Action failed: " + (data.message || data.detail));
+      if (btnRel) btnRel.disabled = false;
+      if (btnBlk) btnBlk.disabled = false;
+    }
+  } catch(e) {
+    alert("Network error: " + e.message);
+    if (btnRel) btnRel.disabled = false;
+    if (btnBlk) btnBlk.disabled = false;
+  }
+}
+
+// ── SETTINGS ──────────────────────────────────────────
+async function loadSettings() {
+  const data = await fetchJSON('/api/settings');
+  if (!data) return;
+  document.getElementById('set-gw-host').value = data.GATEWAY_HOSTNAME || '';
+  document.getElementById('set-gw-ip').value = data.GATEWAY_PUBLIC_IP || '';
+  document.getElementById('set-malware').checked = (data.ENABLE_MALWARE || 'true').toLowerCase() === 'true';
+  document.getElementById('set-spam').checked = (data.ENABLE_SPAM || 'true').toLowerCase() === 'true';
+  document.getElementById('set-phishing-enabled').checked = (data.ENABLE_PHISHING || '').toLowerCase() === 'true';
+  document.getElementById('set-phishguard-url').value = data.PHISHGUARD_URL || '';
+  document.getElementById('set-phishguard-key').value = data.PHISHGUARD_API_KEY || '';
+  document.getElementById('set-dynamic').checked = (data.ENABLE_DYNAMIC || '').toLowerCase() === 'true';
+  document.getElementById('set-dynamic-url').value = data.DYNAMIC_URL || '';
+  document.getElementById('set-dynamic-key').value = data.DYNAMIC_API_KEY || '';
+  document.getElementById('set-otx').value = data.OTX_API_KEY || '';
+  document.getElementById('set-malwarebazaar').value = data.MALWAREBAZAAR_API_KEY || '';
+  document.getElementById('set-urlhaus').value = data.URLHAUS_API_KEY || '';
+  document.getElementById('set-vt').value = data.VT_API_KEY || '';
+  document.getElementById('set-anyrun').value = data.ANYRUN_API_KEY || '';
+}
+
+async function saveSettings() {
+  const btn = document.getElementById('btn-save-settings');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  try {
+    const payload = {
+      GATEWAY_HOSTNAME: document.getElementById('set-gw-host').value,
+      GATEWAY_PUBLIC_IP: document.getElementById('set-gw-ip').value,
+      ENABLE_MALWARE: document.getElementById('set-malware').checked ? 'true' : 'false',
+      ENABLE_SPAM: document.getElementById('set-spam').checked ? 'true' : 'false',
+      ENABLE_PHISHING: document.getElementById('set-phishing-enabled').checked ? 'true' : 'false',
+      PHISHGUARD_URL: document.getElementById('set-phishguard-url').value,
+      PHISHGUARD_API_KEY: document.getElementById('set-phishguard-key').value,
+      ENABLE_DYNAMIC: document.getElementById('set-dynamic').checked ? 'true' : 'false',
+      DYNAMIC_URL: document.getElementById('set-dynamic-url').value,
+      DYNAMIC_API_KEY: document.getElementById('set-dynamic-key').value,
+      OTX_API_KEY: document.getElementById('set-otx').value,
+      MALWAREBAZAAR_API_KEY: document.getElementById('set-malwarebazaar').value,
+      URLHAUS_API_KEY: document.getElementById('set-urlhaus').value,
+      VT_API_KEY: document.getElementById('set-vt').value,
+      ANYRUN_API_KEY: document.getElementById('set-anyrun').value,
+    };
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      showToast('Settings saved successfully!');
+    } else {
+      showToast('Failed to save settings', true);
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message, true);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Save Settings';
+}
+
+// ── DOMAINS & DNS ─────────────────────────────────────
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function loadDomains() {
+  const data = await fetchJSON('/api/domains');
+  if (!data) return;
+  const tbody = document.getElementById('domains-tbody');
+  const domains = data.domains || [];
+  if (!domains.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">No domains configured yet. Add your first domain above to generate its DNS records.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = domains.map(d => {
+    const mxBadge = d.mx_verified ? '<span class="role-badge admin">MX OK</span>' : '<span class="role-badge analyst">MX Pending</span>';
+    const txtBadge = d.txt_verified ? '<span class="role-badge admin">TXT OK</span>' : '<span class="role-badge analyst">TXT Pending</span>';
+    const dir = [d.inbound_enabled ? 'IN :25' : '', d.outbound_enabled ? 'OUT :587' : ''].filter(Boolean).join(' · ') || 'Disabled';
+    return `<tr>
+      <td><strong>${escHtml(d.domain)}</strong></td>
+      <td>${escHtml(d.destination_host)}:${escHtml(d.destination_port)} <small style="color:var(--muted)">(${escHtml(d.destination_tls)})</small></td>
+      <td>${escHtml(dir)}</td>
+      <td>${mxBadge} ${txtBadge}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="btn-add" style="padding:5px 10px;font-size:.75rem" onclick="viewDns('${escHtml(d.domain)}')">DNS</button>
+        <button class="btn-add" style="padding:5px 10px;font-size:.75rem" onclick="verifyDns('${escHtml(d.domain)}')">Verify</button>
+        <button class="btn-add" style="padding:5px 10px;font-size:.75rem" onclick="testSmtp('${escHtml(d.domain)}')">Test SMTP</button>
+        <button class="btn-add" style="padding:5px 10px;font-size:.75rem" onclick="rotateOutboundKey('${escHtml(d.domain)}')">New Key</button>
+        <button class="btn-add" style="padding:5px 10px;font-size:.75rem;background:var(--red)" onclick="deleteDomain('${escHtml(d.domain)}')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function addDomain() {
+  const payload = {
+    domain: document.getElementById('dom-name').value.trim(),
+    destination_host: document.getElementById('dom-dest-host').value.trim(),
+    destination_port: parseInt(document.getElementById('dom-dest-port').value || '25', 10),
+    destination_tls: document.getElementById('dom-dest-tls').value,
+    outbound_allowed_ips: document.getElementById('dom-outbound-ips').value.trim(),
+    inbound_enabled: document.getElementById('dom-inbound').checked,
+    outbound_enabled: document.getElementById('dom-outbound').checked,
+  };
+  if (!payload.domain || !payload.destination_host) {
+    showToast('Enter both domain and destination mail server.', true);
+    return;
+  }
+  const res = await fetch('/api/domains', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.detail || 'Failed to add domain', true);
+    return;
+  }
+  document.getElementById('dom-name').value = '';
+  document.getElementById('dom-dest-host').value = '';
+  document.getElementById('dom-outbound-ips').value = '';
+  const secretBox = document.getElementById('dom-new-secret');
+  if (data.outbound_api_key) {
+    secretBox.style.display = 'block';
+    secretBox.innerHTML = `<strong>Save this Outbound SMTP API Key now (shown once):</strong><br>Username: <code>${escHtml(data.domain.domain)}</code> &nbsp; Password: <code>${escHtml(data.outbound_api_key)}</code>`;
+  } else {
+    secretBox.style.display = 'none';
+  }
+  showToast('Domain added! Configure the DNS records below.');
+  loadDomains();
+  viewDns(data.domain.domain);
+}
+
+async function viewDns(domain) {
+  const data = await fetchJSON('/api/domains/' + encodeURIComponent(domain) + '/dns');
+  if (!data) return;
+  document.getElementById('dns-details-card').style.display = 'block';
+  document.getElementById('dns-details-title').textContent = 'DNS Records for ' + data.domain;
+  document.getElementById('dns-details-desc').textContent =
+    'Gateway MX: ' + (data.gateway_hostname || '(set in Settings -> Gateway Identity)') +
+    ' → Forwards to: ' + data.destination_host + ':' + data.destination_port + ' (' + data.destination_tls + ')';
+  const rows = (data.records || []).map(r => `
+    <tr>
+      <td><strong>${escHtml(r.type)}</strong></td>
+      <td><code>${escHtml(r.host)}</code></td>
+      <td><code>${escHtml(r.priority !== null ? r.priority + ' ' : '')}${escHtml(r.value)}</code></td>
+      <td style="font-size:.76rem;color:var(--muted)">${escHtml(r.purpose)}</td>
+    </tr>`).join('');
+  document.getElementById('dns-records-body').innerHTML = `
+    <table class="user-table">
+      <thead><tr><th>Type</th><th>Host</th><th>Value</th><th>Purpose</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="margin-top:12px;font-size:.8rem;color:var(--muted)">
+      Outbound Smarthost (:587): <strong>${data.outbound_smarthost.enabled ? 'Enabled' : 'Disabled'}</strong>
+      ${data.outbound_smarthost.enabled ? `— Server: <code>${escHtml(data.outbound_smarthost.host)}:587</code> (STARTTLS), Username: <code>${escHtml(data.outbound_smarthost.username)}</code>` : ''}
+    </div>`;
+}
+
+async function verifyDns(domain) {
+  const res = await fetch('/api/domains/' + encodeURIComponent(domain) + '/verify-dns', { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || 'DNS check failed', true); return; }
+  const v = data.verification;
+  showToast(`DNS check: MX=${v.mx_verified ? 'OK' : 'Pending'}, TXT=${v.txt_verified ? 'OK' : 'Pending'}`, !(v.mx_verified || v.txt_verified));
+  loadDomains();
+}
+
+async function testSmtp(domain) {
+  const res = await fetch('/api/domains/' + encodeURIComponent(domain) + '/test-smtp', { method: 'POST' });
+  const data = await res.json();
+  if (data.ok) {
+    showToast(`SMTP OK (${data.latency_ms}ms, TLS=${data.tls_active ? 'active' : 'off'})`);
+  } else {
+    showToast(`SMTP test failed: ${data.error}`, true);
+  }
+}
+
+async function rotateOutboundKey(domain) {
+  if (!confirm(`Generate a new Outbound SMTP API Key for ${domain}? The previous key will stop working.`)) return;
+  const res = await fetch('/api/domains/' + encodeURIComponent(domain) + '/rotate-outbound-key', { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || 'Failed rotating key', true); return; }
+  const secretBox = document.getElementById('dom-new-secret');
+  secretBox.style.display = 'block';
+  secretBox.innerHTML = `<strong>New Outbound SMTP API Key for ${escHtml(domain)} (shown once):</strong><br>Username: <code>${escHtml(data.username)}</code> &nbsp; Password: <code>${escHtml(data.outbound_api_key)}</code>`;
+  showToast('Outbound SMTP key rotated.');
+  loadDomains();
+}
+
+async function deleteDomain(domain) {
+  if (!confirm(`Remove ${domain} from the firewall? Inbound mail for it will be rejected.`)) return;
+  const res = await fetch('/api/domains/' + encodeURIComponent(domain), { method: 'DELETE' });
+  if (res.ok) { showToast('Domain deleted.'); loadDomains(); }
+  else { showToast('Failed deleting domain', true); }
+}
+
+// ── USER MANAGEMENT ───────────────────────────────────
+async function loadUsers() {
+  const data = await fetchJSON('/api/users');
+  if (!data) return;
+  const tbody = document.getElementById('users-tbody');
+  const isRootAdmin = (u) => u.username === 'admin' && u.role === 'admin';
+  tbody.innerHTML = data.map(u => {
+    const otherRole = u.role === 'admin' ? 'analyst' : 'admin';
+    return `
+    <tr>
+      <td>${u.username}</td>
+      <td><span class="role-badge ${u.role}">${u.role}</span></td>
+      <td style="text-align:right;display:flex;gap:8px;justify-content:flex-end">
+        ${isRootAdmin(u) ? '<span style="color:var(--muted);font-size:.75rem">Root Admin</span>'
+          : `<button class="btn-save" style="padding:5px 12px;font-size:.75rem;margin:0" onclick="changeRole('${u.username}','${otherRole}')">Make ${otherRole}</button>
+             <button class="btn-danger" onclick="deleteUser('${u.username}')">Delete</button>`}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function addUser() {
+  const usernameEl = document.getElementById('new-username');
+  const passwordEl = document.getElementById('new-password');
+  const roleEl = document.getElementById('new-role');
+  const username = usernameEl.value.trim();
+  const password = passwordEl.value.trim();
+  const role = roleEl.value;
+  if (!username || !password) {
+    showToast('Username and password are required', true);
+    return;
+  }
+  try {
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ username, password, role })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(`User "${username}" added as ${role}!`);
+      usernameEl.value = '';
+      passwordEl.value = '';
+      roleEl.value = 'analyst';
+      loadUsers();
+    } else {
+      showToast(data.detail || 'Failed to add user', true);
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message, true);
+  }
+}
+
+async function changeRole(username, newRole) {
+  try {
+    const res = await fetch(`/api/users/${username}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ role: newRole })
+    });
+    if (res.ok) {
+      showToast(`${username} is now ${newRole}`);
+      loadUsers();
+    } else {
+      const data = await res.json();
+      showToast(data.detail || 'Failed to change role', true);
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message, true);
+  }
+}
+
+async function deleteUser(username) {
+  if (!confirm(`Are you sure you want to delete user "${username}"?`)) return;
+  try {
+    const res = await fetch(`/api/users/${username}`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast(`User "${username}" deleted`);
+      loadUsers();
+    } else {
+      const data = await res.json();
+      showToast(data.detail || 'Failed to delete user', true);
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message, true);
+  }
+}
+
+// ── TOAST ─────────────────────────────────────────────
+function showToast(msg, isError) {
+  let toast = document.getElementById('toast-el');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast-el';
+    toast.className = 'toast';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.className = 'toast' + (isError ? ' error' : '');
+  setTimeout(() => toast.classList.add('show'), 10);
+  setTimeout(() => toast.classList.remove('show'), 3000);
+}
+
+// ── SCAN LOGS ─────────────────────────────────────────
+let slPage = 1;
+let slLimit = 10;
+let slSort = 'timestamp';
+let slSortDir = 'desc';
+let slAutoRefresh = true;
+let slInterval = null;
+let slAllData = [];
+
+async function loadScanLogs(page) {
+  slPage = page || 1;
+  const data = await fetchJSON('/api/logs?limit=9999&page=1&filter=all');
+  if (!data) return;
+  slAllData = data.logs || [];
+
+  // Load stats
+  const stats = await fetchJSON('/api/stats');
+  if (stats) {
+    document.getElementById('sl-s-total').textContent = stats.total;
+    document.getElementById('sl-s-clean').textContent = stats.clean;
+    document.getElementById('sl-s-spam').textContent = stats.spam_tagged || 0;
+    document.getElementById('sl-s-phishing').textContent = stats.threats?.phishing || 0;
+    document.getElementById('sl-s-malware').textContent = stats.threats?.malware || 0;
+    document.getElementById('sl-s-suspicious').textContent = stats.suspicious;
+  }
+
+  let filtered = applyLocalFilters(slAllData);
+  sortData(filtered);
+  renderScanLogsTable(filtered);
+}
+
+function applyLocalFilters(logs) {
+  let out = [...logs];
+  const dateFrom = document.getElementById('sl-date-from')?.value;
+  const dateTo = document.getElementById('sl-date-to')?.value;
+  const verdict = document.getElementById('sl-verdict')?.value;
+  const action = document.getElementById('sl-action')?.value;
+  const domain = document.getElementById('sl-domain')?.value?.toLowerCase();
+  const search = document.getElementById('sl-search')?.value?.toLowerCase();
+
+  if (dateFrom) out = out.filter(e => new Date(e.timestamp) >= new Date(dateFrom));
+  if (dateTo) out = out.filter(e => new Date(e.timestamp) <= new Date(dateTo + 'T23:59:59'));
+  if (verdict) out = out.filter(e => (e.final_verdict || 'CLEAN') === verdict);
+  if (action) out = out.filter(e => (e.action || 'DELIVERED') === action);
+  if (domain) out = out.filter(e => (e.from_email || '').toLowerCase().includes(domain));
+  if (search) {
+    out = out.filter(e => {
+      const subj = extractSubject(e).toLowerCase();
+      const from = (e.from_email || '').toLowerCase();
+      const to = (Array.isArray(e.to_email) ? e.to_email.join(',') : e.to_email || '').toLowerCase();
+      return from.includes(search) || to.includes(search) || subj.includes(search);
+    });
+  }
+  return out;
+}
+
+function extractSubject(e) {
+  if (e.stages?.malware?.email?.subject) return e.stages.malware.email.subject;
+  if (e.stages?.spam?.details?.subject) return e.stages.spam.details.subject;
+  return '–';
+}
+
+function getTriggeredLayer(e) {
+  const v = e.final_verdict || 'CLEAN';
+  if (v === 'MALICIOUS') return 'Malware Scanner';
+  if (v === 'PHISHING') return 'Phishing Filter';
+  if (v === 'SPAM') return 'Spam Filter';
+  if (v === 'SUSPICIOUS') return 'Dynamic Analysis';
+  return 'All Layers';
+}
+
+function getScore(e) {
+  if (e.stages?.spam?.details?.score != null) return e.stages.spam.details.score;
+  if (e.stages?.phishing?.score != null) return Math.round(e.stages.phishing.score * 100);
+  if (e.stages?.malware?.overall_score != null) return e.stages.malware.overall_score;
+  return '–';
+}
+
+function sortData(arr) {
+  arr.sort((a, b) => {
+    let va, vb;
+    if (slSort === 'timestamp') { va = a.timestamp || ''; vb = b.timestamp || ''; }
+    else if (slSort === 'verdict') { va = a.final_verdict || ''; vb = b.final_verdict || ''; }
+    else if (slSort === 'score') { va = getScore(a); vb = getScore(b); va = isNaN(va)?-999:va; vb = isNaN(vb)?-999:vb; }
+    else { va = a.timestamp || ''; vb = b.timestamp || ''; }
+    if (va < vb) return slSortDir === 'asc' ? -1 : 1;
+    if (va > vb) return slSortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+}
+
+function sortScanLogs(col) {
+  if (slSort === col) slSortDir = slSortDir === 'asc' ? 'desc' : 'asc';
+  else { slSort = col; slSortDir = 'desc'; }
+  let filtered = applyLocalFilters(slAllData);
+  sortData(filtered);
+  renderScanLogsTable(filtered);
+}
+
+function renderScanLogsTable(data) {
+  const total = data.length;
+  const start = (slPage - 1) * slLimit;
+  const end = Math.min(start + slLimit, total);
+  const page = data.slice(start, end);
+  const totalPages = Math.ceil(total / slLimit) || 1;
+
+  const tbody = document.getElementById('sl-tbody');
+  tbody.innerHTML = page.map(e => {
+    const ts = new Date(e.timestamp).toLocaleString();
+    const from = e.from_email || '–';
+    const to = Array.isArray(e.to_email) ? e.to_email.join(', ') : e.to_email || '–';
+    const subject = extractSubject(e);
+    const verdict = (e.final_verdict || 'CLEAN');
+    const verdictCls = verdict.toLowerCase();
+    const score = getScore(e);
+    const layer = getTriggeredLayer(e);
+    const action = e.action || 'DELIVERED';
+    const actionCls = action.toLowerCase();
+    const scanTime = e.scan_time ? e.scan_time.toFixed(2) : '–';
+    return `<tr onclick="openDetail('${e.email_id}')">
+      <td>${ts}</td>
+      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${from}</td>
+      <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis">${to}</td>
+      <td class="subject-col" title="${subject.replace(/"/g,'&quot;')}">${subject}</td>
+      <td><span class="verdict-pill ${verdictCls}">${verdict === 'SPAM' ? '🔶 ' : verdict === 'PHISHING' ? '🎣 ' : verdict === 'MALICIOUS' ? '☠️ ' : verdict === 'CLEAN' ? '✅ ' : '⚠️ '}${verdict}</span></td>
+      <td style="font-weight:600">${score}</td>
+      <td style="font-size:.72rem;color:var(--muted)">${layer}</td>
+      <td><span class="action-pill ${actionCls}">${action}</span></td>
+      <td style="color:var(--muted)">${scanTime}</td>
+      <td><button class="scan-details-btn" onclick="event.stopPropagation();openDetail('${e.email_id}')">👁 View Details</button></td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('sl-page-info').textContent = `Showing ${start+1} to ${end} of ${total} results`;
+
+  // Pagination buttons
+  let btnsHTML = `<button ${slPage<=1?'disabled':''} onclick="loadScanLogsPage(${slPage-1})">‹</button>`;
+  const maxBtns = 5;
+  let startP = Math.max(1, slPage - Math.floor(maxBtns/2));
+  let endP = Math.min(totalPages, startP + maxBtns - 1);
+  if (endP - startP < maxBtns - 1) startP = Math.max(1, endP - maxBtns + 1);
+  if (startP > 1) btnsHTML += `<button onclick="loadScanLogsPage(1)">1</button>`;
+  if (startP > 2) btnsHTML += `<button disabled>…</button>`;
+  for (let i = startP; i <= endP; i++) {
+    btnsHTML += `<button class="${i===slPage?'active':''}" onclick="loadScanLogsPage(${i})">${i}</button>`;
+  }
+  if (endP < totalPages - 1) btnsHTML += `<button disabled>…</button>`;
+  if (endP < totalPages) btnsHTML += `<button onclick="loadScanLogsPage(${totalPages})">${totalPages}</button>`;
+  btnsHTML += `<button ${slPage>=totalPages?'disabled':''} onclick="loadScanLogsPage(${slPage+1})">›</button>`;
+  document.getElementById('sl-page-btns').innerHTML = btnsHTML;
+}
+
+function loadScanLogsPage(p) {
+  slPage = p;
+  let filtered = applyLocalFilters(slAllData);
+  sortData(filtered);
+  renderScanLogsTable(filtered);
+}
+
+function applyScanLogFilters() {
+  slPage = 1;
+  let filtered = applyLocalFilters(slAllData);
+  sortData(filtered);
+  renderScanLogsTable(filtered);
+}
+
+function resetScanLogFilters() {
+  document.getElementById('sl-date-from').value = '';
+  document.getElementById('sl-date-to').value = '';
+  document.getElementById('sl-verdict').value = '';
+  document.getElementById('sl-action').value = '';
+  document.getElementById('sl-domain').value = '';
+  document.getElementById('sl-search').value = '';
+  slPage = 1;
+  loadScanLogs(1);
+}
+
+function toggleSLAutoRefresh(el) {
+  slAutoRefresh = !slAutoRefresh;
+  el.classList.toggle('on', slAutoRefresh);
+  if (slAutoRefresh) {
+    slInterval = setInterval(() => loadScanLogs(slPage), 15000);
+  } else {
+    clearInterval(slInterval);
+  }
+}
+
+function exportCSV() {
+  let filtered = applyLocalFilters(slAllData);
+  let csv = 'Timestamp,From,To,Subject,Verdict,Score,Triggered Layer,Action,Scan Time\n';
+  filtered.forEach(e => {
+    const ts = new Date(e.timestamp).toLocaleString();
+    const from = (e.from_email||'').replace(/,/g,';');
+    const to = (Array.isArray(e.to_email)?e.to_email.join(';'):e.to_email||'').replace(/,/g,';');
+    const subj = extractSubject(e).replace(/,/g,' ').replace(/"/g,'');
+    csv += `"${ts}","${from}","${to}","${subj}",${e.final_verdict||'CLEAN'},${getScore(e)},"${getTriggeredLayer(e)}",${e.action||'DELIVERED'},${e.scan_time?e.scan_time.toFixed(2):''}\n`;
+  });
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'scan_logs.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── QUARANTINE ────────────────────────────────────────
+let qPage = 1;
+let qLimit = 10;
+let qCategory = 'all';
+let qAllData = [];
+
+async function loadQuarantine(category, btn) {
+  if (category) qCategory = category;
+  if (btn) {
+    document.querySelectorAll('.quarantine-tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  qPage = 1;
+  const data = await fetchJSON('/api/logs?limit=9999&page=1&filter=all');
+  if (!data) return;
+  // Filter for quarantined/blocked/tagged
+  qAllData = (data.logs || []).filter(e => ['QUARANTINED','BLOCKED','TAGGED'].includes(e.action));
+  if (qCategory !== 'all') {
+    qAllData = qAllData.filter(e => (e.final_verdict||'').toUpperCase() === qCategory.toUpperCase());
+  }
+  renderQuarantineTable();
+}
+
+function renderQuarantineTable() {
+  const total = qAllData.length;
+  const start = (qPage - 1) * qLimit;
+  const end = Math.min(start + qLimit, total);
+  const page = qAllData.slice(start, end);
+  const totalPages = Math.ceil(total / qLimit) || 1;
+
+  const tbody = document.getElementById('q-tbody');
+  tbody.innerHTML = page.map(e => {
+    const ts = new Date(e.timestamp).toLocaleString();
+    const from = e.from_email || '–';
+    const to = Array.isArray(e.to_email) ? e.to_email.join(', ') : e.to_email || '–';
+    const subject = extractSubject(e);
+    const verdict = (e.final_verdict || 'CLEAN');
+    const verdictCls = verdict.toLowerCase();
+    const score = getScore(e);
+    const action = e.action || 'DELIVERED';
+    return `<tr style="animation:fadeIn .3s">
+      <td><input type="checkbox" class="q-check q-item-check" data-id="${e.email_id}" onchange="updateQSelCount()"></td>
+      <td>${ts}</td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis" title="${from}">${from}</td>
+      <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis">${to}</td>
+      <td class="subject-col" title="${subject.replace(/"/g,'&quot;')}">${subject}</td>
+      <td><span class="verdict-pill ${verdictCls}">${verdict}</span></td>
+      <td style="font-weight:600">${score}</td>
+      <td><span class="action-pill ${action.toLowerCase()}">${action}</span></td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="scan-details-btn" style="margin-right:4px" onclick="previewEmail('${e.email_id}')">👁 Preview</button>
+        <button class="scan-details-btn" style="border-color:var(--green);color:var(--green);margin-right:4px" onclick="releaseFromQ('${e.email_id}')">✅ Release</button>
+        <button class="scan-details-btn" style="border-color:var(--red);color:var(--red)" onclick="deleteFromQ('${e.email_id}')">🗑️ Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('q-page-info').textContent = `Showing ${total?start+1:0} to ${end} of ${total} results`;
+  let btnsHTML = `<button ${qPage<=1?'disabled':''} onclick="qGoPage(${qPage-1})">‹</button>`;
+  const maxBtns = 5;
+  let startP = Math.max(1, qPage - Math.floor(maxBtns/2));
+  let endP = Math.min(totalPages, startP + maxBtns - 1);
+  for (let i = startP; i <= endP; i++) {
+    btnsHTML += `<button class="${i===qPage?'active':''}" onclick="qGoPage(${i})">${i}</button>`;
+  }
+  btnsHTML += `<button ${qPage>=totalPages?'disabled':''} onclick="qGoPage(${qPage+1})">›</button>`;
+  document.getElementById('q-page-btns').innerHTML = btnsHTML;
+  updateQSelCount();
+}
+
+function qGoPage(p) { qPage = p; renderQuarantineTable(); }
+
+function toggleAllQuarantine(el) {
+  document.querySelectorAll('.q-item-check').forEach(c => c.checked = el.checked);
+  updateQSelCount();
+}
+
+function updateQSelCount() {
+  const n = document.querySelectorAll('.q-item-check:checked').length;
+  document.getElementById('q-sel-count').textContent = `${n} selected`;
+}
+
+function getSelectedQIds() {
+  return [...document.querySelectorAll('.q-item-check:checked')].map(c => c.dataset.id);
+}
+
+async function releaseFromQ(id) {
+  if (!confirm('Release this email to the inbox?')) return;
+  const res = await fetch(`/api/action/release/${id}`, {method:'POST'});
+  const data = await res.json();
+  if (res.ok && data.status === 'ok') {
+    showToast(data.message);
+    loadQuarantine();
+  } else {
+    showToast(data.message || data.detail || 'Failed', true);
+  }
+}
+
+async function deleteFromQ(id) {
+  if (!confirm('Permanently delete this email?')) return;
+  const res = await fetch(`/api/quarantine/delete/${id}`, {method:'POST'});
+  const data = await res.json();
+  if (res.ok && data.status === 'ok') {
+    showToast(data.message || 'Deleted');
+    loadQuarantine();
+  } else {
+    showToast(data.message || data.detail || 'Failed', true);
+  }
+}
+
+async function bulkQuarantineAction(action) {
+  const ids = getSelectedQIds();
+  if (!ids.length) { showToast('No emails selected', true); return; }
+  if (!confirm(`${action === 'release' ? 'Release' : 'Delete'} ${ids.length} email(s)?`)) return;
+  const res = await fetch('/api/quarantine/bulk', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action, email_ids: ids})
+  });
+  const data = await res.json();
+  if (res.ok) {
+    showToast(`${action === 'release' ? 'Released' : 'Deleted'} ${data.processed} email(s)`);
+    document.getElementById('q-check-all').checked = false;
+    loadQuarantine();
+  } else {
+    showToast('Bulk action failed', true);
+  }
+}
+
+async function previewEmail(id) {
+  const e = await fetchJSON(`/api/logs/${id}`);
+  if (!e) return;
+  const subject = extractSubject(e);
+  const body = e.stages?.spam?.details?.body_text || e.stages?.malware?.email?.body || 'No body available';
+  document.getElementById('preview-body').innerHTML = `
+    <div class="preview-field"><span class="field-label">From</span><span class="field-value">${e.from_email||'–'}</span></div>
+    <div class="preview-field"><span class="field-label">To</span><span class="field-value">${Array.isArray(e.to_email)?e.to_email.join(', '):e.to_email||'–'}</span></div>
+    <div class="preview-field"><span class="field-label">Subject</span><span class="field-value">${subject}</span></div>
+    <div class="preview-field"><span class="field-label">Date</span><span class="field-value">${new Date(e.timestamp).toLocaleString()}</span></div>
+    <div class="preview-field"><span class="field-label">Verdict</span><span class="field-value"><span class="verdict-pill ${(e.final_verdict||'clean').toLowerCase()}">${e.final_verdict||'CLEAN'}</span></span></div>
+    <div class="preview-field"><span class="field-label">Action</span><span class="field-value"><span class="action-pill ${(e.action||'delivered').toLowerCase()}">${e.action||'DELIVERED'}</span></span></div>
+    <div style="margin-top:16px;font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em">Email Body</div>
+    <div class="preview-email-body">${body.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+    <div style="margin-top:16px;display:flex;gap:8px">
+      <a href="/api/download/${e.email_id}" target="_blank" class="scan-details-btn" style="text-decoration:none;text-align:center">📥 Download .eml</a>
+      <button class="scan-details-btn" style="border-color:var(--green);color:var(--green)" onclick="closePreview();releaseFromQ('${e.email_id}')">✅ Release</button>
+      <button class="scan-details-btn" style="border-color:var(--red);color:var(--red)" onclick="closePreview();deleteFromQ('${e.email_id}')">🗑️ Delete</button>
+    </div>
+  `;
+  document.getElementById('preview-modal').classList.add('open');
+}
+
+function closePreview() {
+  document.getElementById('preview-modal').classList.remove('open');
+}
+document.getElementById('preview-modal')?.addEventListener('click', e => {
+  if (e.target === e.currentTarget) closePreview();
+});
+
+// ── DEEP LINK ─────────────────────────────────────────
+
+// ── SCAN EML ─────────────────────────────────────────
+function handleEmlDrop(e) {
+  const file = e.dataTransfer.files[0];
+  if (file) scanEml(file);
+}
+
+async function checkEmlServices() {
+  const dots = ['malware', 'dynamic', 'phishing', 'spam'];
+  dots.forEach(d => {
+    const el = document.getElementById(`dot-${d}`);
+    if (el) el.className = 'service-dot unknown';
+  });
+  
+  const res = await fetchJSON('/api/scan/eml/services');
+  if (res) {
+    for (const [name, status] of Object.entries(res)) {
+      const el = document.getElementById(`dot-${name}`);
+      if (el) el.className = `service-dot ${status}`;
+    }
+  }
+}
+
+async function scanEml(file) {
+  if (!file) return;
+  
+  // Show progress UI
+  document.getElementById('eml-dropzone').style.display = 'none';
+  document.getElementById('eml-results').style.display = 'none';
+  document.getElementById('eml-progress').style.display = 'block';
+  
+  // Reset stages
+  const stages = ['parse', 'malware', 'dynamic', 'phishing', 'spam'];
+  stages.forEach(s => {
+    document.getElementById(`stage-${s}`).className = 'eml-stage';
+  });
+  document.getElementById('stage-parse').classList.add('active');
+  document.getElementById('eml-status-text').textContent = 'Uploading and Parsing Email...';
+  
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    
+    // Animate through stages artificially for better UX since it's a single API call
+    let currentStage = 0;
+    const interval = setInterval(() => {
+      if (currentStage < stages.length - 1) {
+        document.getElementById(`stage-${stages[currentStage]}`).classList.replace('active', 'done');
+        currentStage++;
+        document.getElementById(`stage-${stages[currentStage]}`).classList.add('active');
+        document.getElementById('eml-status-text').textContent = `Running ${stages[currentStage]} analysis...`;
+      }
+    }, 2000);
+    
+    const r = await fetch('/api/scan/eml', { method: 'POST', body: fd });
+    clearInterval(interval);
+    
+    if (!r.ok) {
+      throw new Error(`Server returned ${r.status}`);
+    }
+    
+    const data = await r.json();
+    
+    // Complete stages
+    stages.forEach(s => {
+      document.getElementById(`stage-${s}`).className = 'eml-stage done';
+    });
+    document.getElementById('eml-status-text').textContent = 'Scan Complete!';
+    
+    setTimeout(() => {
+      document.getElementById('eml-progress').style.display = 'none';
+      document.getElementById('eml-results').style.display = 'block';
+      renderEmlResults(data);
+    }, 500);
+    
+  } catch (err) {
+    document.getElementById('eml-status-text').textContent = `Error: ${err.message}`;
+    document.getElementById('stage-parse').classList.add('error');
+    setTimeout(() => {
+      document.getElementById('eml-progress').style.display = 'none';
+      document.getElementById('eml-dropzone').style.display = 'block';
+    }, 3000);
+  }
+}
+
+function switchEmlTab(tabId, btn) {
+  const tabs = btn.parentElement.querySelectorAll('button');
+  tabs.forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  
+  const contents = document.querySelectorAll('#eml-results .modal-tab-content');
+  contents.forEach(c => c.classList.remove('active'));
+  document.getElementById('eml-tab-' + tabId).classList.add('active');
+}
+
+function renderEmlResults(data) {
+  const meta = data.email_metadata || {};
+  const hdrs = meta.headers || {};
+  const cls = data.final_verdict === 'MALICIOUS' || data.final_verdict === 'PHISHING' ? 'blocked' : (data.final_verdict === 'SUSPICIOUS' || data.final_verdict === 'SPAM' ? 'suspicious' : 'clean');
+  
+  // Overview Tab
+  document.getElementById('eml-tab-overview').innerHTML = `
+    <div class="detail-row"><span>Final Verdict</span><span class="badge ${cls}">${data.final_verdict}</span></div>
+    <div class="detail-row"><span>Scan Time</span><span>${data.scan_time ? data.scan_time.toFixed(2)+'s' : '–'}</span></div>
+    <div class="detail-row"><span>From</span><span>${hdrs.From || '–'}</span></div>
+    <div class="detail-row"><span>To</span><span>${hdrs.To || '–'}</span></div>
+    <div class="detail-row"><span>Subject</span><span>${hdrs.Subject || '–'}</span></div>
+    <div class="detail-row"><span>Date</span><span>${hdrs.Date || '–'}</span></div>
+    <div class="detail-row"><span>Message-ID</span><span>${hdrs['Message-ID'] || '–'}</span></div>
+  `;
+  
+  // Headers Tab
+  const ha = meta.header_analysis || {findings:[]};
+  let findingsHtml = '';
+  if (ha.findings && ha.findings.length) {
+    ha.findings.forEach(f => {
+      const icon = f.severity === 'critical' ? '🔴' : (f.severity === 'warning' ? '🟡' : '🟢');
+      findingsHtml += `<div class="header-finding ${f.severity}"><span style="font-size:1.2rem">${icon}</span><div><strong>${f.severity.toUpperCase()}</strong><br>${f.message}</div></div>`;
+    });
+  } else {
+    findingsHtml = `<div class="header-finding pass"><span style="font-size:1.2rem">🟢</span><div><strong>PASS</strong><br>No suspicious header anomalies detected</div></div>`;
+  }
+  
+  document.getElementById('eml-tab-headers').innerHTML = `
+    <h4 style="margin-bottom:12px">Security Findings</h4>
+    ${findingsHtml}
+    <h4 style="margin:20px 0 12px">Raw Headers</h4>
+    <pre style="font-size:.7rem;color:var(--text);overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:var(--surface2);padding:10px;border-radius:8px;">${JSON.stringify(hdrs, null, 2)}</pre>
+  `;
+  
+  // Content Tab
+  const urls = meta.urls || [];
+  const atts = meta.attachments || [];
+  let contentHtml = `<h4 style="margin-bottom:12px">Attachments (${atts.length})</h4>`;
+  if (atts.length) {
+    contentHtml += `<table class="scan-table" style="margin-bottom:20px"><thead><tr><th>Filename</th><th>Type</th><th>Size</th><th>SHA256</th></tr></thead><tbody>`;
+    atts.forEach(a => {
+      contentHtml += `<tr><td>${a.filename}</td><td>${a.content_type}</td><td>${a.size} bytes</td><td style="font-family:monospace;font-size:.7rem">${a.hash}</td></tr>`;
+    });
+    contentHtml += `</tbody></table>`;
+  } else {
+    contentHtml += `<p style="color:var(--muted);font-size:.8rem;margin-bottom:20px">No attachments found</p>`;
+  }
+  
+  contentHtml += `<h4 style="margin-bottom:12px">Extracted URLs (${urls.length})</h4>`;
+  if (urls.length) {
+    contentHtml += `<ul style="padding-left:20px;font-size:.8rem;word-break:break-all">`;
+    urls.forEach(u => contentHtml += `<li style="margin-bottom:4px"><a href="${u}" target="_blank" style="color:var(--blue)">${u}</a></li>`);
+    contentHtml += `</ul>`;
+  } else {
+    contentHtml += `<p style="color:var(--muted);font-size:.8rem">No URLs found</p>`;
+  }
+  document.getElementById('eml-tab-content').innerHTML = contentHtml;
+  
+  // Detection Tab (reusing existing builder)
+  document.getElementById('eml-tab-detection').innerHTML = buildModelAnalysis(data.stages || {});
+  
+  // Raw JSON
+  document.getElementById('eml-tab-raw').innerHTML = `
+    <pre style="font-size:.7rem;color:var(--text);overflow-x:auto;white-space:pre-wrap;font-family:monospace;background:var(--surface2);padding:10px;border-radius:8px;">${JSON.stringify(data, null, 2)}</pre>
+  `;
+}
+
+if (window.location.pathname.includes('/settings')) {
+  setTimeout(() => {
+    if (document.getElementById('app').style.display !== 'none') {
+      showPage('settings');
+    }
+  }, 500);
+}
+</script>
+</body>
+</html>

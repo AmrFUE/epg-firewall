@@ -1,0 +1,32 @@
+# Environment & secrets
+.env
+config/.env
+services/**/.env
+certs/*.pem
+certs/*.key
+certs/*.crt
+
+# Runtime data
+data/
+quarantine/
+emails/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Large datasets / archives
+*.csv
+*.zip
+*.tar
+*.tar.gz
+services/malware-scanner/tools/malware_hashes.txt
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,185 @@
+# ══════════════════════════════════════════════════════════════
+# EPG Standalone Firewall — Production Docker Compose
+# Pure Secure Email Gateway (Inbound MX :25 + Outbound :587)
+# NO bundled mail server or webmail client.
+#
+# Quick start:
+#   1. cp .env.example .env       (fill required passwords/secret)
+#   2. cp config/.env.example config/.env
+#   3. docker compose up --build -d
+#   4. Open http://localhost:8080 -> Domains & DNS / Settings
+# ══════════════════════════════════════════════════════════════
+
+networks:
+  epg-net:
+    driver: bridge
+
+volumes:
+  redis_data:
+  postgres_data:
+  quarantine_data:
+  email_queue:
+
+services:
+  # ── Infrastructure
+  redis:
+    image: redis:7-alpine
+    container_name: epg-redis
+    command: ["sh", "-c", "redis-server --appendonly yes $${REDIS_PASSWORD:+--requirepass $$REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    networks: [epg-net]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a $$REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: epg-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-epg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-epg}
+    networks: [epg-net]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-epg} -d ${POSTGRES_DB:-epg}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Built-in Detection Engines
+  malware-scanner:
+    build: ./services/malware-scanner
+    container_name: epg-malware
+    networks: [epg-net]
+    env_file:
+      - ./config/.env
+    environment:
+      PORT: "8003"
+    volumes:
+      - ./services/shared:/app/shared:ro
+      - ./config/.env:/app/.env:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8003/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+  # Spam Filter — built by Ali Ahmed (see CREDITS.md)
+  spam-filter:
+    build: ./services/spam-filter
+    container_name: epg-spam
+    networks: [epg-net]
+    env_file:
+      - ./config/.env
+    volumes:
+      - ./config/.env:/app/.env:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ── Pipeline Orchestrator
+  orchestrator:
+    build: ./orchestrator
+    container_name: epg-orchestrator
+    networks: [epg-net]
+    depends_on:
+      redis: { condition: service_healthy }
+      malware-scanner: { condition: service_started }
+      spam-filter: { condition: service_started }
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      MALWARE_URL: http://malware-scanner:8003
+      SPAM_URL: http://spam-filter:8001
+      ENABLE_MALWARE: ${ENABLE_MALWARE:-true}
+      ENABLE_SPAM: ${ENABLE_SPAM:-true}
+      ENABLE_PHISHING: ${ENABLE_PHISHING:-false}
+      PHISHGUARD_URL: ${PHISHGUARD_URL:-}
+      PHISHGUARD_API_KEY: ${PHISHGUARD_API_KEY:-}
+      ENABLE_DYNAMIC: ${ENABLE_DYNAMIC:-false}
+      DYNAMIC_URL: ${DYNAMIC_URL:-}
+      DYNAMIC_API_KEY: ${DYNAMIC_API_KEY:-}
+      DYNAMIC_POLL_TIMEOUT: ${DYNAMIC_POLL_TIMEOUT:-120}
+      QUARANTINE_DIR: /data/quarantine
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - quarantine_data:/data/quarantine
+      - email_queue:/data/emails
+    restart: unless-stopped
+
+  # ── Standalone SMTP Firewall Gateway (Inbound MX :25 + Outbound Smarthost :587)
+  gateway:
+    build: ./gateway
+    container_name: epg-gateway
+    networks: [epg-net]
+    ports:
+      - "25:25"
+      - "587:587"
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      orchestrator: { condition: service_started }
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-epg}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-epg}
+      SMTP_HOSTNAME: ${SMTP_HOSTNAME:-mx.example.com}
+      INBOUND_PORT: "25"
+      OUTBOUND_PORT: "587"
+      RESULT_TIMEOUT: ${RESULT_TIMEOUT:-120}
+      MAX_MESSAGE_SIZE_MB: ${MAX_MESSAGE_SIZE_MB:-25}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-60}
+      TLS_CERT_PATH: ${TLS_CERT_PATH:-}
+      TLS_KEY_PATH: ${TLS_KEY_PATH:-}
+      REQUIRE_TLS_FOR_AUTH: ${REQUIRE_TLS_FOR_AUTH:-auto}
+      DEFAULT_FAIL_POLICY: ${DEFAULT_FAIL_POLICY:-quarantine}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - email_queue:/data/emails
+      - ${TLS_CERTS_DIR:-./certs}:/certs:ro
+    restart: unless-stopped
+
+  # ── Admin Dashboard (Domains & DNS, Settings, Quarantine, Logs)
+  dashboard:
+    build: ./dashboard
+    container_name: epg-dashboard
+    networks: [epg-net]
+    ports:
+      - "${DASHBOARD_BIND:-0.0.0.0}:${DASHBOARD_PORT:-8080}:8080"
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-epg}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-epg}
+      DASHBOARD_USER: ${DASHBOARD_USER:-admin}
+      DASHBOARD_PASS: ${DASHBOARD_PASS:?Set DASHBOARD_PASS in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SMTP_HOSTNAME: ${SMTP_HOSTNAME:-mx.example.com}
+      QUARANTINE_DIR: /data/quarantine
+      EPG_ENV_PATH: /data/epg-config/.env
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - quarantine_data:/data/quarantine
+      - ./config:/data/epg-config
+    restart: unless-stopped
